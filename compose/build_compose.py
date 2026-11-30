@@ -12,6 +12,7 @@ def build_compose(tls, minio, auth, aws_proxy):
   from math import log10
   from itertools import count
   from jinja2 import Environment, FileSystemLoader
+  from git_timestamps import git_timestamps
   #
   root_dir = os.path.realpath(os.path.join(os.path.dirname(__file__), '..'))
   version = open(os.path.join(root_dir, 'VERSION'), 'r').read().strip()
@@ -20,6 +21,7 @@ def build_compose(tls, minio, auth, aws_proxy):
     dict(
       path=os.path.dirname(path),
       **json.load(open(path, 'r')),
+      **git_timestamps(os.path.dirname(path)),
     )
     for path in glob.glob(os.path.join(appyter_path, '*', 'appyter.json'))
   ]

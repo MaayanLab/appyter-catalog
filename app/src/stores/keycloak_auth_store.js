@@ -1,4 +1,4 @@
-import appyterJson from '@/public/appyters.json'
+import appyterJson from '@/catalog.js'
 import { writable } from 'svelte/store'
 import hash from '@/stores/url_hash_store.js'
 import with_timeout from '@/utils/with_timeout'

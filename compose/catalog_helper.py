@@ -137,6 +137,37 @@ def merge_j2_directories(primary_dir, override_dir, merged_dir):
           os.path.join(merged_dir, file_path)
         )
 
+CATALOG_METADATA = 'appyter-catalog.json'
+
+def catalog_metadata(appyter, readme=None, creation_timestamp=None, update_timestamp=None):
+  ''' The appyter's entry in the catalog (see compose/build_appyters.py), appyters-registry
+  collects these from the running appyters to assemble the catalog.
+  '''
+  metadata = dict(appyter)
+  if readme is not None:
+    metadata['long_description'] = readme
+  if creation_timestamp:
+    metadata['creation_timestamp'] = creation_timestamp
+  if update_timestamp:
+    metadata['update_timestamp'] = update_timestamp
+  return metadata
+
+def write_catalog_metadata(appyter):
+  ''' Write the appyter's catalog metadata into its static directory so that it's served by the appyter
+  at `<prefix>/static/appyter-catalog.json`. Git timestamps aren't available in the image so they're
+  provided by the build (CATALOG_CREATION_TIMESTAMP/CATALOG_UPDATE_TIMESTAMP).
+  '''
+  readme_path = app_path('README.md')
+  metadata = catalog_metadata(
+    appyter,
+    readme=open(readme_path, 'r').read() if os.path.exists(readme_path) else None,
+    creation_timestamp=os.environ.get('CATALOG_CREATION_TIMESTAMP'),
+    update_timestamp=os.environ.get('CATALOG_UPDATE_TIMESTAMP'),
+  )
+  os.makedirs(app_path('static'), exist_ok=True)
+  with open(app_path('static', CATALOG_METADATA), 'w') as fw:
+    json.dump(metadata, fw)
+
 @click.group()
 def cli():
   pass
@@ -177,6 +208,9 @@ def setup_cli():
       stdout=fw,
       stderr=sys.stderr,
     ).returncode == 0
+  #
+  click.echo('Writing catalog metadata...')
+  write_catalog_metadata(appyter)
   #
   click.echo('Testing appyter override...')
   # this will perform merge_j2_directories *now* at docker build time

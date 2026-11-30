@@ -1,9 +1,13 @@
 import 'bootstrap/dist/css/bootstrap.min.css'
-import App from './App.svelte'
+import { load_catalog } from './catalog.js'
 
-const app = new App({
-  target: document.body,
-  props: {},
+// the app's modules read the catalog when they're imported, so it must be loaded first
+const app = load_catalog().then(async () => {
+  const { default: App } = await import('./App.svelte')
+  return new App({
+    target: document.body,
+    props: {},
+  })
 })
 
 export default app

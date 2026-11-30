@@ -4,7 +4,11 @@
 # adds the catalog helper & template overrides, the catalog runs it with `appyter-catalog-helper entrypoint`
 ARG BASE
 FROM ${BASE}
+# git timestamps for the catalog metadata (static/appyter-catalog.json), see compose/build_appyters.py
+ARG CATALOG_CREATION_TIMESTAMP=
+ARG CATALOG_UPDATE_TIMESTAMP=
 
 COPY --chmod=755 compose/catalog_helper.py /usr/local/bin/appyter-catalog-helper
 COPY --chown=ubuntu:ubuntu deploy/override/ ./override/
-RUN appyter-catalog-helper setup
+RUN CATALOG_CREATION_TIMESTAMP="${CATALOG_CREATION_TIMESTAMP}" CATALOG_UPDATE_TIMESTAMP="${CATALOG_UPDATE_TIMESTAMP}" \
+    appyter-catalog-helper setup

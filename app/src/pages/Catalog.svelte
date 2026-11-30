@@ -13,7 +13,7 @@
   import set_gte from '@/utils/set_gte'
   import url_for from '@/utils/url_for'
 
-  import appytersJson from '@/public/appyters.json'
+  import appytersJson from '@/catalog.js'
 
   const base_url = window.location.origin
 

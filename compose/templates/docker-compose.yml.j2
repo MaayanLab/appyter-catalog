@@ -219,6 +219,8 @@ services:
         base: service:appyter-{{ appyter['name'].lower() }}-base
       args:
         - BASE=base
+        - CATALOG_CREATION_TIMESTAMP={{ appyter['creation_timestamp'] or '' }}
+        - CATALOG_UPDATE_TIMESTAMP={{ appyter['update_timestamp'] or '' }}
     image: ${DOCKER_REGISTRY:-maayanlab}/appyter-{{ appyter['name'].lower() }}:{{ appyter['version'] }}
     command: appyter-catalog-helper entrypoint
     restart: unless-stopped

@@ -1,9 +1,11 @@
-import sh
 import os
+import sys
 import json
 import glob
 from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.dirname(__file__)), '.env'))
+sys.path.insert(0, os.path.dirname(__file__))
+from git_timestamps import git_timestamps
 
 root_dir = os.path.realpath(os.path.join(os.path.dirname(__file__), '..'))
 docker_org = os.environ['DOCKER_REGISTRY']
@@ -17,22 +19,7 @@ def get_appyters(appyter_path):
       appyter,
       path=path,
       long_description=open(os.path.join(path, 'README.md'), 'r').read(),
-      # find the oldest commit containing the appyter's README (follow for detecting renames)
-      creation_timestamp=str(sh.tail(
-        '-n1',
-        _in=sh.git.log(
-          '--follow', r'--pretty=format:%aI', '--', os.path.join(path, 'README.md'),
-          _tty_out=False,
-        ),
-      )).strip(),
-      # find the most recent commit containing the appyter's directory
-      update_timestamp=str(sh.head(
-        '-n1',
-        _in=sh.git.log(
-          r'--pretty=format:%aI', '--', path,
-          _tty_out=False,
-        ),
-      )).strip(),
+      **git_timestamps(path),
     )
 
 appyters = list(get_appyters(appyter_path))

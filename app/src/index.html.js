@@ -1,7 +1,4 @@
-import fs from 'fs'
-
-const appyterJson = JSON.parse(fs.readFileSync('public/appyters.json').toString())
-
+// analytics & keycloak are configured at runtime (see catalog.js)
 const jsonld = {
   "@context": "http://schema.org",
   "@type":"WebSite",
@@ -38,16 +35,6 @@ export default () => `
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
     <link rel="icon" href="favicon.ico" sizes="16x16 32x32" type="image/png">
     <script type="application/ld+json">${JSON.stringify(jsonld)}</script>
-    ${appyterJson.ga_id ? `
-    <script async src="https://www.googletagmanager.com/gtag/js?id=${appyterJson.ga_id}"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', ${JSON.stringify(appyterJson.ga_id)});
-    </script>
-    ` : ''}
-    ${appyterJson.keycloak !== undefined ? `<script src=${JSON.stringify(appyterJson.keycloak.url + '/js/keycloak.js')}></script>` : ''}
   </head>
   <body>
   </body>
