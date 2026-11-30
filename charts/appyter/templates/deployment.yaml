@@ -1,0 +1,106 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "appyter.fullname" . }}
+  labels:
+    {{- include "appyter.labels" . | nindent 4 }}
+spec:
+  # socket.io rooms & execution locks are kept in the appyter's process, so it isn't horizontally scalable
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "appyter.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "appyter.selectorLabels" . | nindent 8 }}
+      annotations:
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if .Values.dataDir.value }}
+        checksum/data-dir: {{ .Values.dataDir.value | sha256sum }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+      - name: appyter
+        image: {{ include "appyter.image" . }}
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
+        # the catalog entrypoint applies the catalog's template overrides & integration
+        args: ["appyter-catalog-helper", "entrypoint"]
+        env:
+        - name: APPYTER_HOST
+          value: "0.0.0.0"
+        - name: APPYTER_PORT
+          value: "5000"
+        - name: APPYTER_PREFIX
+          value: {{ include "appyter.prefix" . | quote }}
+        - name: APPYTER_PROXY
+          value: "true"
+        - name: APPYTER_PUBLIC_URL
+          value: {{ include "appyter.publicUrl" . | quote }}
+        {{- if or .Values.dataDir.value .Values.dataDir.existingSecret }}
+        - name: APPYTER_DATA_DIR
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "appyter.dataDirSecret" . }}
+              key: {{ .Values.dataDir.key }}
+        {{- end }}
+        {{- with .Values.executor }}
+        - name: APPYTER_EXECUTOR
+          value: {{ . | quote }}
+        {{- end }}
+        {{- range $key, $value := .Values.env }}
+        - name: {{ $key }}
+          value: {{ $value | quote }}
+        {{- end }}
+        ports:
+        - name: http
+          containerPort: 5000
+        startupProbe:
+          httpGet:
+            path: {{ include "appyter.prefix" . }}
+            port: http
+          periodSeconds: 5
+          failureThreshold: 60
+        readinessProbe:
+          httpGet:
+            path: {{ include "appyter.prefix" . }}
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: {{ include "appyter.prefix" . }}
+            port: http
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 5
+        {{- with .Values.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        volumeMounts:
+        - name: data
+          mountPath: /home/ubuntu/app/data
+      volumes:
+      - name: data
+        emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

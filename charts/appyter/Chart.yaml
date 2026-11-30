@@ -1,0 +1,6 @@
+apiVersion: v2
+name: appyter
+description: A single appyter, which registers itself with the appyters catalog (appyters-registry)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

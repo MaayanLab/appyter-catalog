@@ -1,0 +1,98 @@
+# The host the catalog (and the appyters, at /<name>/) is served on
+host: appyters.localhost
+tls:
+  enabled: false
+  # an existing secret with the certificate for `host`, or let cert-manager create it (see ingress.annotations)
+  secretName: ""
+
+ingress:
+  # empty uses the cluster's default ingress class (traefik on k3s/k3d)
+  className: ""
+  annotations: {}
+  # /postgrest is served with traefik's stripPrefix middleware (requires the traefik CRDs)
+  traefik: true
+
+imagePullSecrets: []
+
+catalog:
+  image:
+    repository: maayanlab/appyters-catalog
+    # defaults to the chart's appVersion
+    tag: ""
+    pullPolicy: IfNotPresent
+  # site configuration served as /config.json (see app/src/catalog.js)
+  config:
+    global_tags:
+    - RNA-seq
+    - scRNA-seq
+    - Enrichr
+    - Machine Learning
+    - Harmonizome
+    - Drugmonizome
+    - L1000
+    - Compare Sets
+    - microRNAs
+    - Kinome
+    - Aging
+    docker_org: maayanlab
+    library_version: ""
+    # ga_id: G-XXXXXXX
+    # keycloak: { url: https://.../auth, realm: ..., clientId: ... }
+  resources: {}
+
+registry:
+  image:
+    repository: maayanlab/appyters-registry
+    tag: ""
+    pullPolicy: IfNotPresent
+  # namespaces to discover appyters in, empty for all namespaces
+  namespaces: []
+  # seconds between discoveries
+  interval: 10
+  # seconds after which appyter metadata is re-fetched even if its pods didn't change
+  metadataTTL: 600
+  logLevel: INFO
+  resources: {}
+
+postgres:
+  enabled: true
+  image:
+    repository: maayanlab/appyters-postgres
+    tag: ""
+    pullPolicy: IfNotPresent
+  database: appyters
+  user: appyters
+  # generated (and kept across upgrades) when empty
+  password: ""
+  persistence:
+    size: 10Gi
+    storageClass: ""
+  resources: {}
+
+postgrest:
+  enabled: true
+  image:
+    repository: maayanlab/appyters-postgrest
+    tag: ""
+    pullPolicy: IfNotPresent
+  # for authenticated api access (keycloak), see .env.example
+  jwtSecret: ""
+  roleClaimKey: ""
+  resources: {}
+
+# bundled s3-compatible storage (RustFS) for development, served at /storage,
+#  production deployments should point the appyters' dataDir at their own s3 storage instead
+s3:
+  enabled: false
+  image:
+    repository: maayanlab/appyters-s3
+    tag: ""
+    pullPolicy: IfNotPresent
+  bucket: storage
+  accessKey: access
+  # generated (and kept across upgrades) when empty
+  secretKey: ""
+  persistence:
+    size: 10Gi
+    storageClass: ""
+  resources: {}

@@ -1,0 +1,115 @@
+{{- $c := dict "root" $ "component" "appyters-registry" -}}
+{{- $name := printf "%s-appyters-registry" .Release.Name -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: appyters-registry
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+---
+# appyters may be deployed in any namespace, the registry only needs to read their services & endpoints
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+rules:
+- apiGroups: [""]
+  resources: ["services"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["discovery.k8s.io"]
+  resources: ["endpointslices"]
+  verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}
+subjects:
+- kind: ServiceAccount
+  name: appyters-registry
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: appyters-registry
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+    {{- include "platform.selectorLabels" $c | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "platform.selectorLabels" $c | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "platform.selectorLabels" $c | nindent 8 }}
+    spec:
+      serviceAccountName: appyters-registry
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+      containers:
+      - name: appyters-registry
+        image: {{ include "platform.image" (dict "root" $ "image" .Values.registry.image) }}
+        imagePullPolicy: {{ .Values.registry.image.pullPolicy }}
+        env:
+        - name: REGISTRY_PORT
+          value: "8080"
+        - name: REGISTRY_NAMESPACES
+          value: {{ join "," .Values.registry.namespaces | quote }}
+        - name: REGISTRY_INTERVAL
+          value: {{ .Values.registry.interval | quote }}
+        - name: REGISTRY_METADATA_TTL
+          value: {{ .Values.registry.metadataTTL | quote }}
+        - name: REGISTRY_LOG_LEVEL
+          value: {{ .Values.registry.logLevel | quote }}
+        ports:
+        - name: http
+          containerPort: 8080
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        {{- with .Values.registry.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: appyters-registry
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "platform.selectorLabels" $c | nindent 4 }}
+  ports:
+  - name: http
+    port: 80
+    targetPort: http

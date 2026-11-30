@@ -1,0 +1,89 @@
+{{- if .Values.postgres.enabled }}
+{{- $c := dict "root" $ "component" "appyters-postgres" -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: appyters-postgres
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: {{ include "platform.secretValue" (dict "root" $ "secret" "appyters-postgres" "key" "POSTGRES_PASSWORD" "value" .Values.postgres.password) | quote }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: appyters-postgres
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+    {{- include "platform.selectorLabels" $c | nindent 4 }}
+spec:
+  serviceName: appyters-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "platform.selectorLabels" $c | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "platform.selectorLabels" $c | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+      - name: appyters-postgres
+        image: {{ include "platform.image" (dict "root" $ "image" .Values.postgres.image) }}
+        imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+        env:
+        - name: POSTGRES_DB
+          value: {{ .Values.postgres.database | quote }}
+        - name: POSTGRES_USER
+          value: {{ .Values.postgres.user | quote }}
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: appyters-postgres
+              key: POSTGRES_PASSWORD
+        ports:
+        - name: postgres
+          containerPort: 5432
+        readinessProbe:
+          exec:
+            command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+          periodSeconds: 10
+        {{- with .Values.postgres.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        volumeMounts:
+        # postgres >= 18 keeps its data in a versioned directory under /var/lib/postgresql
+        - name: data
+          mountPath: /var/lib/postgresql
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      {{- with .Values.postgres.persistence.storageClass }}
+      storageClassName: {{ . }}
+      {{- end }}
+      resources:
+        requests:
+          storage: {{ .Values.postgres.persistence.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: appyters-postgres
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "platform.selectorLabels" $c | nindent 4 }}
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: postgres
+{{- end }}

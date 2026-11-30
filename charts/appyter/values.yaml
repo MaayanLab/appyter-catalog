@@ -1,0 +1,50 @@
+# The appyter's name (the `name` in its appyter.json), it is served under /<name>/
+#  and the catalog links to it by this name
+name: ""
+
+image:
+  # defaults to maayanlab/appyter-<lowercase name>
+  repository: ""
+  # the appyter image tag (its version), required
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The host the catalog is served on, appyters are served under it at /<name>/
+host: appyters.localhost
+# The catalog's public url if it isn't <http(s)>://<host> (e.g. http://appyters.localhost:8081),
+#  the appyter is at <publicUrl>/<name>/
+publicUrl: ""
+# Whether the public url is https (TLS is terminated by the ingress controller)
+tls:
+  enabled: false
+  # an existing secret with the certificate for `host`, or let cert-manager create it (see ingress.annotations)
+  secretName: ""
+
+ingress:
+  enabled: true
+  # empty uses the cluster's default ingress class (traefik on k3s/k3d)
+  className: ""
+  annotations: {}
+
+# Register this appyter with the catalog (appyters-registry discovers labeled services in any namespace)
+register: true
+
+# Where executions store their output (APPYTER_DATA_DIR), an fsspec uri which may contain credentials
+#  so it's kept in a secret; either provide its value (the chart creates the secret) or an existing secret
+dataDir:
+  value: ""
+  existingSecret: ""
+  key: APPYTER_DATA_DIR
+
+# How notebooks are executed (APPYTER_EXECUTOR), empty uses the appyter's default (in the appyter's pod)
+executor: ""
+
+# Additional environment variables for the appyter
+env: {}
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}

@@ -1,0 +1,59 @@
+{{- define "platform.ingressSpec" -}}
+{{- with .root.Values.ingress.className }}
+ingressClassName: {{ . }}
+{{- end }}
+{{- if .root.Values.tls.enabled }}
+tls:
+- hosts:
+  - {{ .root.Values.host | quote }}
+  {{- with .root.Values.tls.secretName }}
+  secretName: {{ . }}
+  {{- end }}
+{{- end }}
+rules:
+- host: {{ .root.Values.host | quote }}
+  http:
+    paths:
+    {{- toYaml .paths | nindent 4 }}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: appyters-catalog
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- $paths := list
+    (dict "path" "/" "pathType" "Prefix" "backend" (dict "service" (dict "name" "appyters-catalog" "port" (dict "name" "http"))))
+    (dict "path" "/appyters.json" "pathType" "Exact" "backend" (dict "service" (dict "name" "appyters-registry" "port" (dict "name" "http"))))
+  }}
+  {{- if .Values.s3.enabled }}
+  {{- $paths = append $paths (dict "path" (printf "/%s/" .Values.s3.bucket) "pathType" "Prefix" "backend" (dict "service" (dict "name" "appyters-s3" "port" (dict "name" "s3")))) }}
+  {{- end }}
+  {{- include "platform.ingressSpec" (dict "root" $ "paths" $paths) | nindent 2 }}
+{{- if .Values.postgrest.enabled }}
+---
+# postgrest is served under /postgrest which must be stripped
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: appyters-postgrest
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+  annotations:
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if .Values.ingress.traefik }}
+    traefik.ingress.kubernetes.io/router.middlewares: {{ printf "%s-appyters-postgrest-stripprefix@kubernetescrd" .Release.Namespace }}
+    {{- end }}
+spec:
+  {{- $paths := list
+    (dict "path" "/postgrest" "pathType" "Prefix" "backend" (dict "service" (dict "name" "appyters-postgrest" "port" (dict "name" "http"))))
+  }}
+  {{- include "platform.ingressSpec" (dict "root" $ "paths" $paths) | nindent 2 }}
+{{- end }}

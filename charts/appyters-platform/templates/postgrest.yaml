@@ -1,0 +1,84 @@
+{{- if .Values.postgrest.enabled }}
+{{- $c := dict "root" $ "component" "appyters-postgrest" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: appyters-postgrest
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+    {{- include "platform.selectorLabels" $c | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "platform.selectorLabels" $c | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "platform.selectorLabels" $c | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+      - name: appyters-postgrest
+        image: {{ include "platform.image" (dict "root" $ "image" .Values.postgrest.image) }}
+        imagePullPolicy: {{ .Values.postgrest.image.pullPolicy }}
+        env:
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: appyters-postgres
+              key: POSTGRES_PASSWORD
+        - name: PGRST_DB_URI
+          value: {{ printf "postgres://%s:$(POSTGRES_PASSWORD)@appyters-postgres:5432/%s" .Values.postgres.user .Values.postgres.database | quote }}
+        - name: PGRST_DB_SCHEMA
+          value: api
+        - name: PGRST_DB_ANON_ROLE
+          value: guest
+        - name: PGRST_SERVER_PROXY_URI
+          value: {{ printf "%s://%s/postgrest" (include "platform.scheme" .) .Values.host | quote }}
+        {{- with .Values.postgrest.jwtSecret }}
+        - name: PGRST_JWT_SECRET
+          value: {{ . | quote }}
+        {{- end }}
+        {{- with .Values.postgrest.roleClaimKey }}
+        - name: PGRST_ROLE_CLAIM_KEY
+          value: {{ . | quote }}
+        {{- end }}
+        ports:
+        - name: http
+          containerPort: 3000
+        {{- with .Values.postgrest.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: appyters-postgrest
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "platform.selectorLabels" $c | nindent 4 }}
+  ports:
+  - name: http
+    port: 3000
+    targetPort: http
+{{- if .Values.ingress.traefik }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: appyters-postgrest-stripprefix
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+spec:
+  stripPrefix:
+    prefixes:
+    - /postgrest
+{{- end }}
+{{- end }}

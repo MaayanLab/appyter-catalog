@@ -1,0 +1,57 @@
+{{- $c := dict "root" $ "component" "appyters-catalog" -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: appyters-catalog
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+    {{- include "platform.selectorLabels" $c | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "platform.selectorLabels" $c | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "platform.selectorLabels" $c | nindent 8 }}
+      annotations:
+        checksum/config: {{ toJson .Values.catalog.config | sha256sum }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+      - name: appyters-catalog
+        image: {{ include "platform.image" (dict "root" $ "image" .Values.catalog.image) }}
+        imagePullPolicy: {{ .Values.catalog.image.pullPolicy }}
+        env:
+        # served as /config.json, see app/Dockerfile
+        - name: CATALOG_CONFIG
+          value: {{ toJson .Values.catalog.config | quote }}
+        ports:
+        - name: http
+          containerPort: 80
+        readinessProbe:
+          httpGet:
+            path: /
+            port: http
+        {{- with .Values.catalog.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: appyters-catalog
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "platform.selectorLabels" $c | nindent 4 }}
+  ports:
+  - name: http
+    port: 80
+    targetPort: http

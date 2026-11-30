@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "appyter.fullname" . }}
+  labels:
+    {{- include "appyter.labels" . | nindent 4 }}
+    {{- if .Values.register }}
+    # appyters-registry discovers appyters by this label (in any namespace)
+    appyters.maayanlab.cloud/appyter: {{ include "appyter.name" . | quote }}
+    {{- end }}
+  annotations:
+    appyters.maayanlab.cloud/prefix: {{ include "appyter.prefix" . | quote }}
+    appyters.maayanlab.cloud/port: http
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "appyter.selectorLabels" . | nindent 4 }}
+  ports:
+  - name: http
+    port: 5000
+    targetPort: http
