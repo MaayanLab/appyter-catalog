@@ -1,4 +1,4 @@
-appyter
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
 pandas
 numpy
 requests
@@ -8,7 +8,7 @@ h5py
 plotly
 ipython
 s3fs
-bokeh==2.4.3
+bokeh
 colorcet
 pyvis
 kaleido

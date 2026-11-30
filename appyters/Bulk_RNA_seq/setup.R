@@ -1,11 +1,11 @@
 if (!requireNamespace("BiocManager", quietly = TRUE))
     install.packages("BiocManager")
 
-BiocManager::install(version = '3.14', ask = FALSE)
+BiocManager::install(ask = FALSE)
 
 BiocManager::install("limma")
 
-install.packages('https://cran.r-project.org/src/contrib/Archive/locfit/locfit_1.5-9.4.tar.gz')
+install.packages('locfit')
 BiocManager::install("edgeR")
 
 BiocManager::install("DESeq2")
@@ -13,6 +13,6 @@ BiocManager::install("DESeq2")
 install.packages("statmod")
 
 # verify
-require(limma)
-require(edgeR)
-require(DESeq2)
+library(limma)
+library(edgeR)
+library(DESeq2)

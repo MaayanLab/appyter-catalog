@@ -1,0 +1,13 @@
+.git
+.env
+Dockerfile
+.dockerignore
+**/__pycache__
+**/.venv
+**/node_modules
+**/.Rproj.user
+**/.Rhistory
+.build
+.deploy
+.publish
+**/.ipynb_checkpoints

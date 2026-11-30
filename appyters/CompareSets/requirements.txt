@@ -1,4 +1,4 @@
-appyter @ git+https://github.com/Maayanlab/appyter
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
 ipython
 matplotlib
 plotly
@@ -6,5 +6,5 @@ requests
 scipy
 supervenn
 tabulate
-upsetplot==0.6.1
+upsetplot
 venn

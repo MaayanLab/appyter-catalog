@@ -1,28 +1,29 @@
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
 
-anndata==0.7.8
-appyter
+anndata
 MulticoreTSNE @ git+https://github.com/MaayanLab/Multicore-TSNE.git 
-bbknn==1.5.1
-bokeh==2.4.2
-jinja2>=3.0,<3.1
-colorcet==3.0.0
+bbknn
+bokeh
+colorcet
 geode @ git+https://github.com/Maayanlab/geode
-kaleido==0.2.1
-maayanlab-bioinformatics @ git+https://github.com/Maayanlab/maayanlab-bioinformatics@v0.5.5
-magic-impute==3.0.0
-matplotlib==3.5.1
-numba==0.55.0
-numpy==1.21.5
-palantir==1.0.0
-pandas==1.3.5
-plotly==5.5.0
-python-igraph==0.9.9
-requests==2.27.1
-rpy2==3.4.5
-scanpy==1.8.2
-scikit-learn==1.0.2
-scipy==1.7.3
-scrublet==0.2.3
-seaborn==0.11.2
-stats==0.1.2a
-umap-learn==0.5.2
+kaleido
+maayanlab-bioinformatics[limma_voom] @ git+https://github.com/MaayanLab/maayanlab-bioinformatics@v0.10.0
+magic-impute
+matplotlib
+numba
+numpy
+palantir
+pandas
+plotly
+python-igraph
+requests
+rpy2
+scanpy[leiden]
+scikit-learn
+scipy
+scrublet
+seaborn
+stats
+umap-learn
+statsmodels
+PhenoGraph

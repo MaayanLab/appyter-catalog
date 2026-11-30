@@ -138,7 +138,7 @@ services:
     logging: *default-logging
 {%- if minio %}
   appyters-s3:
-    build: ./deploy/minio
+    build: ./deploy/s3
     image: ${DOCKER_REGISTRY:-maayanlab}/appyters-s3:{{ version }}
     restart: unless-stopped
     #depends_on:
@@ -157,20 +157,21 @@ services:
       - "traefik.http.routers.minio.rule=Host(`minio.${SERVER_NAME}`)"
       - "traefik.http.routers.minio.service=minio"
       - "traefik.http.services.minio.loadbalancer.server.port=9001"
+      # the s3 console is served under /rustfs/console/
+      - "traefik.http.routers.minio.middlewares=s3-console-redirect"
+      - "traefik.http.middlewares.s3-console-redirect.redirectregex.regex=^(https?://[^/]+)/?$$"
+      - "traefik.http.middlewares.s3-console-redirect.redirectregex.replacement=$${1}/rustfs/console/"
 {%- if tls %}
       - "traefik.http.routers.minio.tls=true"
       - "traefik.http.routers.minio.tls.certresolver=letsencrypt-prod"
       - "traefik.http.routers.minio.tls.domains[0].main=minio.${SERVER_NAME}"
 {%- endif %}
     environment:
-      MINIO_BUCKET: ${MINIO_BUCKET}
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
-      MINIO_SERVER_URL: http{% if tls %}s{% endif %}://s3.${SERVER_NAME}
-      MINIO_BROWSER_REDIRECT_URL: http{% if tls %}s{% endif %}://minio.${SERVER_NAME}
+      S3_BUCKET: ${MINIO_BUCKET}
+      S3_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      S3_SECRET_KEY: ${MINIO_SECRET_KEY}
     volumes:
-      - ./data/minio/.minio:/root/.minio
-      - ./data/minio/:/data
+      - ./data/s3/:/data
     logging: *default-logging
 {%- endif %}
 {%- if auth %}
@@ -203,13 +204,22 @@ services:
     logging: *default-logging
 {%- endif %}
 {%- for appyter in appyters %}
-  appyter-{{ appyter['name'].lower() }}:
+  # the appyter's own (standalone) image, only built as the base of the catalog image below
+  appyter-{{ appyter['name'].lower() }}-base:
+    profiles: [base]
     build:
       context: {{ os.path.relpath(appyter['path'], root_dir) }}
       dockerfile: Dockerfile
+    image: ${DOCKER_REGISTRY:-maayanlab}/appyter-{{ appyter['name'].lower() }}:{{ appyter['version'] }}-base
+  appyter-{{ appyter['name'].lower() }}:
+    build:
+      context: .
+      dockerfile: compose/catalog.Dockerfile
+      additional_contexts:
+        base: service:appyter-{{ appyter['name'].lower() }}-base
       args:
-        - appyter_version=appyter[production]@git+https://github.com/Maayanlab/appyter@${APPYTER_TAG:-v}${LIBRARY_VERSION}
-    image: ${DOCKER_REGISTRY:-maayanlab}/appyter-{{ appyter['name'].lower() }}:{{ appyter['version'] }}-${APPYTER_TAG:-}${LIBRARY_VERSION}
+        - BASE=base
+    image: ${DOCKER_REGISTRY:-maayanlab}/appyter-{{ appyter['name'].lower() }}:{{ appyter['version'] }}
     command: appyter-catalog-helper entrypoint
     restart: unless-stopped
     #depends_on:
@@ -224,7 +234,7 @@ services:
       - APPYTER_PROXY=true
       - APPYTER_PUBLIC_URL=http{% if tls %}s{% endif %}://${SERVER_NAME}/{{ appyter['name'] }}/
       - APPYTER_DATA_DIR=${APPYTERS_DATA_DIR}
-      - APPYTER_EXECUTOR=dispatch::http://appyters-orchestrator:5000#?params.executor=docker::${DOCKER_REGISTRY:-maayanlab}/appyter-{{ appyter['name'].lower() }}:{{ appyter['version'] }}-${APPYTER_TAG:-}${LIBRARY_VERSION}
+      - APPYTER_EXECUTOR=dispatch::http://appyters-orchestrator:5000#?params.executor=docker::${DOCKER_REGISTRY:-maayanlab}/appyter-{{ appyter['name'].lower() }}:{{ appyter['version'] }}
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.{{ appyter['name'].lower() }}.rule=Host(`${SERVER_NAME}`) && PathPrefix(`/{{ appyter['name'] }}/`)"

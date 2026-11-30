@@ -1,7 +1,7 @@
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
 # python dependencies should be collected and kept in this file
 #  one line for each dependency. this file can be used to install
 #  dependencies with `pip install -r requirements.txt`
-appyter
 numpy
 pandas
 matplotlib
@@ -9,9 +9,8 @@ seaborn
 scanpy[leiden]
 IPython
 bokeh
-jinja2>=3.0,<3.1
 umap-learn
 scipy
 qnorm
 MulticoreTSNE @ git+https://github.com/maayanlab/Multicore-TSNE
-react-scatter-board @ git+https://github.com/maayanlab/react-scatter-board@v2.1
+react-scatter-board @ git+https://github.com/maayanlab/react-scatter-board@87d39522eb03b2be54accfa21de2e56229cd142e

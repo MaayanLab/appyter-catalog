@@ -1,6 +1,6 @@
-appyter @ git+https://github.com/Maayanlab/appyter
-gseapy @ git+https://github.com/BioNinja/gseapy#egg=gseapy
-maayanlab-bioinformatics @ git+https://github.com/Maayanlab/maayanlab-bioinformatics@v0.5.5
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
+gseapy
+maayanlab-bioinformatics[limma_voom] @ git+https://github.com/MaayanLab/maayanlab-bioinformatics@v0.10.0
 geode @ git+https://github.com/Maayanlab/geode
 blitzgsea @ git+https://github.com/Maayanlab/blitzgsea
 pandas
@@ -8,5 +8,4 @@ numpy
 scipy
 ipython
 plotly
-appyter
-rpy2
+requests

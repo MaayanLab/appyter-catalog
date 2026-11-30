@@ -1,10 +1,10 @@
 {
-  "$schema": "https://raw.githubusercontent.com/MaayanLab/appyter-catalog/master/schema/appyter-validator.json",
+  "$schema": "https://raw.githubusercontent.com/MaayanLab/appyter-catalog/main/schema/appyter-validator.json",
   "name": "alignmentappyter",
   "title": "Alignment Appyter",
   "version": "0.1.1",
   "description": "An appyter that alignes FASTQ files to a reference species of choice.",
-  "image": "xalign.png",
+  "image": "xalign_thumbnail.png",
   "authors": [
     {
       "name": "Alexander Lachmann",

@@ -54,7 +54,11 @@ def submit_enrichr_geneset(geneset, label=''):
         'list': (None, genes_str),
         'description': (None, label)
     }
-    response = requests.post(ENRICHR_URL, files=payload)
+    for _attempt in range(6):
+        response = requests.post(ENRICHR_URL, files=payload)
+        if response.status_code != 429: break
+        # Enrichr rate limits bursts of requests
+        __import__('time').sleep(2 ** _attempt)
     if not response.ok:
         raise Exception('Error analyzing gene list')
     time.sleep(0.5)
@@ -72,10 +76,14 @@ def get_enrichr_results(user_list_id, gene_set_libraries, overlappingGenes=True,
     query_string = '?userListId=%s&backgroundType=%s'
     results = []
     for gene_set_library, label in gene_set_libraries.items():
-        response = requests.get(
-                    ENRICHR_URL +
-                       query_string % (user_list_id, gene_set_library)
-                )
+        for _attempt in range(6):
+            response = requests.get(
+                        ENRICHR_URL +
+                           query_string % (user_list_id, gene_set_library)
+                    )
+            if response.status_code != 429: break
+            # Enrichr rate limits bursts of requests
+            __import__('time').sleep(2 ** _attempt)
         if not response.ok:
             raise Exception('Error fetching enrichment results')
 
@@ -246,7 +254,7 @@ def display_result_table(enrichment_dataframe, table_name, table_counter):
 
     
     # Convert to HTML
-    pd.set_option('max.colwidth', -1)
+    pd.set_option('max.colwidth', None)
     if 'FDR' in enrichment_dataframe.columns:
         html_table = enrichment_dataframe.head(50)[['Rank', source_label, 'FDR', 'FET p-value', 'Library']].to_html(escape=False, index=False, classes='w-100')
     else:

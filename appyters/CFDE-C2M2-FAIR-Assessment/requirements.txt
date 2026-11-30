@@ -1,8 +1,10 @@
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
 datapackage
-deriva-datapackage @ git+https://github.com/nih-cfde/deriva-datapackage@v1.0.5
+deriva-datapackage @ git+https://github.com/nih-cfde/deriva-datapackage@v1.1.1
 matplotlib
 pandas
 requests
 seaborn
 sqlalchemy
 tqdm
+numpy

@@ -503,11 +503,11 @@ spec:
         imagePullPolicy: Always
         tty: true
         env:
-        - name: MINIO_BUCKET
+        - name: S3_BUCKET
           value: "{{ '{{ .Values.S3_BUCKET }}' }}"
-        - name: MINIO_ACCESS_KEY
+        - name: S3_ACCESS_KEY
           value: "{{ '{{ .Values.S3_ACCESS_KEY }}' }}"
-        - name: MINIO_SECRET_KEY
+        - name: S3_SECRET_KEY
           value: "{{ '{{ .Values.S3_SECRET_KEY }}' }}"
 {{ '{{- if eq .Values.S3_PV "true" }}' }}
         volumeMounts:

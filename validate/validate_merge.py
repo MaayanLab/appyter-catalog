@@ -10,7 +10,6 @@ import traceback
 import jsonschema
 import urllib.request
 from fsspec.core import url_to_fs
-from appyter import __version__ as appyter_library_version
 from appyter.ext.urllib import URI
 from PIL import Image
 from subprocess import Popen, PIPE
@@ -123,9 +122,10 @@ def get_changed_appyters(github_action):
     assert appyterJson, f"Expected appyter.json modification for {appyter}"
     yield appyter
 
-def validate_appyter(appyter, library_version=appyter_library_version, logger=logging.getLogger()):
+def validate_appyter(appyter, logger=logging.getLogger(), cow_check=False):
   logger.info("Preparing temporary directory...")
-  tmp_directory = os.path.realpath('.tmp')
+  tmp_directory = os.path.realpath(os.path.join('.tmp', appyter))
+  if os.path.exists(tmp_directory): shutil.rmtree(tmp_directory, ignore_errors=True)
   os.makedirs(tmp_directory, exist_ok=True)
   #
   logger.info("Checking for existing of files...")
@@ -180,23 +180,62 @@ def validate_appyter(appyter, library_version=appyter_library_version, logger=lo
     logger.error(f"{nbfile} is not valid json")
     raise e
   #
-  logger.info("Creating Dockerfile...")
-  import sys; sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-  from compose.build_dockerfile import prepare_appyter
-  with open(os.path.join('appyters', appyter, 'Dockerfile'), 'w') as fw:
-    print(prepare_appyter(os.path.join('appyters', appyter), config), file=fw)
+  dockerfile = os.path.join('appyters', appyter, 'Dockerfile')
+  assert os.path.isfile(dockerfile), f"Missing {dockerfile}, appyters must provide their own Dockerfile (see docs/contributions.md)"
   #
   logger.info("Building Dockerfile...")
-  appyter_tag = f"maayanlab/appyter-{config['name'].lower()}:{config['version']}-{library_version}"
+  base_tag = f"maayanlab/appyter-{config['name'].lower()}:{config['version']}-base"
   with Popen([
     'docker', 'build',
-    '--build-arg', f"appyter_version=appyter[production]@git+https://github.com/Maayanlab/appyter@v{library_version}",
-    '-t', appyter_tag,
+    '-t', base_tag,
     '.',
   ], cwd=os.path.join('appyters', appyter), stdout=PIPE, stderr=sys.stderr) as p:
     for line in filter(None, map(str.strip, map(bytes.decode, p.stdout))):
       logger.debug(f"`docker build .`: {line}")
     assert p.wait() == 0, '`docker build .` command failed'
+  #
+  logger.info("Building catalog image...")
+  appyter_tag = f"maayanlab/appyter-{config['name'].lower()}:{config['version']}"
+  with Popen([
+    'docker', 'build',
+    '-f', 'compose/catalog.Dockerfile',
+    '--build-arg', f"BASE={base_tag}",
+    '-t', appyter_tag,
+    '.',
+  ], stdout=PIPE, stderr=sys.stderr) as p:
+    for line in filter(None, map(str.strip, map(bytes.decode, p.stdout))):
+      logger.debug(f"`docker build -f compose/catalog.Dockerfile .`: {line}")
+    assert p.wait() == 0, 'catalog image build failed'
+  #
+  if cow_check:
+    logger.info("Building pandas copy-on-write check image...")
+    # pandas 2.3 warns about everything which behaves differently under pandas 3's copy-on-write
+    #  (sitecustomize is on PYTHONPATH which the notebook kernel inherits)
+    cow_dockerfile = '\n'.join([
+      '# syntax=docker/dockerfile:1',
+      f"FROM {appyter_tag}",
+      'RUN uv pip install --no-cache "pandas>=2.3,<3"',
+      'COPY <<PY /opt/cowcheck/sitecustomize.py',
+      'try:',
+      '  import pandas',
+      "  pandas.options.mode.copy_on_write = 'warn'",
+      'except Exception:',
+      '  pass',
+      'PY',
+      'ENV PYTHONPATH="/opt/cowcheck:${PYTHONPATH}"',
+    ])
+    appyter_tag = f"{appyter_tag}-cowcheck"
+    with Popen(['docker', 'build', '-t', appyter_tag, '-'], stdin=PIPE, stdout=PIPE, stderr=sys.stderr) as p:
+      stdout, _ = p.communicate(cow_dockerfile.encode())
+      for line in filter(None, map(str.strip, stdout.decode().splitlines())):
+        logger.debug(f"`docker build -` (cowcheck): {line}")
+      assert p.wait() == 0, 'copy-on-write check image build failed'
+  #
+  # static urls are rendered relative to the prefix when there's no public url, so using the
+  #  image's app directory as the prefix lets notebooks read their static files during validation
+  with Popen(['docker', 'image', 'inspect', '--format', '{{.Config.WorkingDir}}', appyter_tag], stdout=PIPE, stderr=sys.stderr) as p:
+    app_dir = p.communicate()[0].decode().strip() or '/app'
+  appyter_prefix = app_dir.rstrip('/') + '/'
   #
   logger.info("Inspecting appyter...")
   with Popen([
@@ -230,7 +269,7 @@ def validate_appyter(appyter, library_version=appyter_library_version, logger=lo
   early_stopping = False
   for file_field in file_fields:
     field_examples = field_args[file_field].get('examples', {})
-    default_files = ensure_list(default_args[file_field])
+    default_files = [f for f in ensure_list(default_args[file_field]) if f]
     if default_files:
       for default_file in default_files:
         if default_file in field_examples:
@@ -241,7 +280,13 @@ def validate_appyter(appyter, library_version=appyter_library_version, logger=lo
           else:
             logger.info(f"Using example file {default_file} from {default_file_path}...")
             try:
-              fs, fs_path = url_to_fs(default_file_path)
+              scheme = default_file_path.split('://', 1)[0] if '://' in default_file_path else None
+              if scheme in {'http', 'https'}:
+                # urls may contain `::` (fsspec's url chaining separator), so don't parse them with url_to_fs
+                import fsspec
+                fs, fs_path = fsspec.filesystem(scheme), default_file_path
+              else:
+                fs, fs_path = url_to_fs(default_file_path)
               assert fs.exists(fs_path), "file does not exist"
             except AssertionError as e:
               logger.warning(f"example file {default_file} from {default_file_path} resulted in error {str(e)}.")
@@ -264,7 +309,7 @@ def validate_appyter(appyter, library_version=appyter_library_version, logger=lo
   with Popen([
     'docker', 'run',
     '-v', f"{tmp_directory}:/data",
-    '-e', 'APPYTER_PREFIX=/app/',
+    '-e', f"APPYTER_PREFIX={appyter_prefix}",
     "-i", appyter_tag,
     'appyter', 'nbconstruct',
     f"--output=/data/{nbfile}",
@@ -282,7 +327,6 @@ def validate_appyter(appyter, library_version=appyter_library_version, logger=lo
   with Popen([
     'docker', 'run',
     '-v', f"{tmp_directory}:/data",
-    '-e', 'PYTHONPATH=/app',
     '--device', '/dev/fuse',
     '--cap-add', 'SYS_ADMIN',
     '--security-opt', 'apparmor:unconfined',
@@ -303,16 +347,45 @@ def validate_appyter(appyter, library_version=appyter_library_version, logger=lo
         last_msg = msg
     assert p.wait() == 0, f"`appyter nbexecute {nbfile}` command failed"
   #
+  if cow_check:
+    report_copy_on_write_warnings(os.path.join(tmp_directory, nbfile), logger=logger)
   logger.info(f"Success!")
+
+COW_WARNING_MARKERS = ('ChainedAssignmentError', 'through chained assignment', 'Setting a value on a view', 'behaviour will change in pandas 3', 'behavior will change in pandas 3')
+
+def report_copy_on_write_warnings(nbpath, logger=logging.getLogger()):
+  ''' Report pandas warnings about behavior which changes under copy-on-write (pandas 3)
+  in the executed notebook's outputs, alongside the code which caused them.
+  '''
+  nb = nbf.read(open(nbpath, 'r'), as_version=4)
+  found = set()
+  for index, cell in enumerate(nb.cells):
+    if cell['cell_type'] != 'code': continue
+    source_lines = cell['source'].splitlines()
+    for output in cell.get('outputs', []):
+      if output.get('output_type') != 'stream': continue
+      # warnings look like `<file>:<line>: FutureWarning: <message>`
+      for m in re.finditer(r'(?P<file>\S+?):(?P<line>\d+): FutureWarning: (?P<message>[^\n]+)', output.get('text', '')):
+        message = m.group('message')
+        if not any(marker in message for marker in COW_WARNING_MARKERS): continue
+        in_cell = 'ipykernel' in m.group('file')
+        lineno = int(m.group('line'))
+        code = source_lines[lineno-1].strip() if in_cell and 0 < lineno <= len(source_lines) else f"(in {m.group('file')})"
+        key = (index, m.group('file') if not in_cell else None, lineno, message[:60])
+        if key in found: continue
+        found.add(key)
+        logger.warning(f"COW: cell {index} line {lineno}: {code[:200]} -- {message[:120]}")
+  logger.info(f"COW: {len(found)} copy-on-write warning(s)")
 
 @click.command(help='Performs validation tests for all appyters that were changed when diffing against origin/main')
 @click.option('-v', '--verbose', count=True, default=0, help='How verbose this should be, more -v = more verbose')
 @click.option('--github-action', default=False, type=bool, is_flag=True, help='Use for receiving json on stdin from github actions')
-@click.option('--library-version', envvar='LIBRARY_VERSION', default=appyter_library_version, type=str, help='The appyter library version to use')
-def validate_merge(github_action=False, verbose=0, library_version=appyter_library_version):
+@click.option('--cow-check', default=False, type=bool, is_flag=True, help='Run the example with pandas 2.3 in copy-on-write warning mode and report code which behaves differently under pandas 3')
+@click.argument('appyters', nargs=-1)
+def validate_merge(appyters=(), github_action=False, verbose=0, cow_check=False):
   logging.basicConfig(level=30 - (verbose*10))
   valid = True
-  for appyter in get_changed_appyters(github_action):
+  for appyter in (appyters or get_changed_appyters(github_action)):
     logger = BufferedLog(logging.getLogger(appyter))
     if not os.path.exists(os.path.join('appyters', appyter)):
       logger.info(f"{appyter} directory no longer exists, ignoring")
@@ -322,8 +395,15 @@ def validate_merge(github_action=False, verbose=0, library_version=appyter_libra
       continue
     #
     try:
-      validate_appyter(appyter, library_version=library_version, logger=logger)
+      validate_appyter(appyter, logger=logger, cow_check=cow_check)
     except Exception as e:
+      if cow_check:
+        # report copy-on-write warnings from the cells which did execute
+        try:
+          nbfile = json.load(open(os.path.join('appyters', appyter, 'appyter.json'), 'r'))['appyter']['file']
+          report_copy_on_write_warnings(os.path.realpath(os.path.join('.tmp', appyter, nbfile)), logger=logger)
+        except Exception:
+          pass
       logger.replay_buffer()
       logger.error(str(e))
       logger.error(traceback.format_exc())

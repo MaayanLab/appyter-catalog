@@ -1,0 +1,4 @@
+# only what compose/catalog.Dockerfile needs from the repository root
+*
+!compose/catalog_helper.py
+!deploy/override/

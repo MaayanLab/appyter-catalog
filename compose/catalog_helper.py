@@ -7,6 +7,11 @@ import json
 import click
 import shutil
 
+def app_path(*parts):
+  ''' The appyter's directory: $APPYTER_APP_DIR or the current working directory (the image WORKDIR)
+  '''
+  return os.path.join(os.environ.get('APPYTER_APP_DIR') or os.getcwd(), *parts)
+
 def insert_info(ipynb, info):
   ''' Given an ipynb, insert { 'metadata': { 'appyter': 'info': info } } }
   '''
@@ -156,7 +161,7 @@ def setup_cli():
   import tempfile
   from subprocess import run
   click.echo('Loading `appyter.json`...')
-  appyter = json.load(open('/app/appyter.json', 'r'))
+  appyter = json.load(open(app_path('appyter.json'), 'r'))
   #
   click.echo('Inserting appyter info into ipynb...')
   insert_info(appyter['appyter']['file'], appyter)
@@ -166,7 +171,7 @@ def setup_cli():
     assert run(
       [
         'appyter', 'nbinspect', 'cwl',
-        '-i', '/app/appyter.json',
+        '-i', app_path('appyter.json'),
         appyter['appyter']['file'],
       ],
       stdout=fw,
@@ -177,7 +182,7 @@ def setup_cli():
   # this will perform merge_j2_directories *now* at docker build time
   #  but throw away the result and do it in-place at docker run time.
   with tempfile.TemporaryDirectory() as tmpdir:
-    merge_j2_directories('/app', '/app/override', tmpdir)
+    merge_j2_directories(app_path(), app_path('override'), tmpdir)
   #
   click.echo('Done')
 
@@ -188,20 +193,20 @@ def entrypoint_cli():
   does not use the catalog-integration extra.
   '''
   from subprocess import run
-  if os.path.isdir('/app/templates'):
-    if not os.path.isdir('/app/templates.sav'):
+  if os.path.isdir(app_path('templates')):
+    if not os.path.isdir(app_path('templates.sav')):
       click.echo('Backing up appyter template...')
-      shutil.copytree('/app/templates', '/app/templates.sav')
+      shutil.copytree(app_path('templates'), app_path('templates.sav'))
     else:
       click.echo('Restoring appyter template...')
-      shutil.rmtree('/app/templates')
-      shutil.copytree('/app/templates.sav', '/app/templates')
+      shutil.rmtree(app_path('templates'))
+      shutil.copytree(app_path('templates.sav'), app_path('templates'))
   else:
-    os.mkdir('/app/templates')
-    os.mkdir('/app/templates.sav')
+    os.mkdir(app_path('templates'))
+    os.mkdir(app_path('templates.sav'))
   #
   click.echo('Overriding appyter template...')
-  merge_j2_directories('/app', '/app/override', '/app')
+  merge_j2_directories(app_path(), app_path('override'), app_path())
   #
   click.echo('Injecting `catalog-integration` extra...')
   extras = json.loads(os.environ.get('APPYTER_EXTRAS', '[]'))

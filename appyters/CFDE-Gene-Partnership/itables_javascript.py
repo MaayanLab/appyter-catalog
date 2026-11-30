@@ -12,7 +12,7 @@ import uuid
 import numpy as np
 import pandas as pd
 import pandas.io.formats.format as fmt
-from IPython.core.display import HTML, Javascript, display
+from IPython.display import HTML, Javascript, display
 
 from textwrap import dedent
 import itables.options as opt
@@ -148,7 +148,7 @@ def _formatted_values(df):
         formatted_df[col] = np.array(fmt.format_array(x.values, None))
         if x.dtype.kind == "f":
             try:
-                formatted_df[col] = formatted_df[col].astype(np.float)
+                formatted_df[col] = formatted_df[col].astype(float)
             except ValueError:
                 pass
 

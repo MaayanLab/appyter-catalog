@@ -1,7 +1,8 @@
-appyter @ git+https://github.com/MaayanLab/appyter
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
 pandas
 numpy
 requests
 tqdm
 matplotlib
 seaborn
+scipy

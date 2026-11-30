@@ -2,7 +2,7 @@ import click
 
 @click.command(help='Build the docker-compose.yml file')
 @click.option('--tls', default=False, type=bool, is_flag=True, help='Whether or not to build the docker-compose.yml with tls support')
-@click.option('--minio', default=False, type=bool, is_flag=True, help='Whether or not to build the docker-compose.yml with a minio deployment')
+@click.option('--minio', default=False, type=bool, is_flag=True, help='Whether or not to build the docker-compose.yml with an s3 (RustFS) deployment')
 @click.option('--auth', default=False, type=bool, is_flag=True, help='Whether or not to build the docker-compose.yml with a authentication support')
 @click.option('--aws-proxy', default=False, type=bool, is_flag=True, help='An additional proxy to aws for legacy reasons, maps /storage => aws bucket')
 def build_compose(tls, minio, auth, aws_proxy):

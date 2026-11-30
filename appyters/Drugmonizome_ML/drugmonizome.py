@@ -61,7 +61,7 @@ def parse_gmt_to_df(fn, row_sep='\n', col_sep='\t'):
     all_drugs = reduce(lambda s1, s2: s1.union(s2), terms_to_drugs.values())
     df = pd.DataFrame(0, index=sorted(all_drugs), columns=sorted(terms_to_drugs))
     for term in terms_to_drugs:
-        df.loc[terms_to_drugs[term], term] = 1
+        df.loc[list(terms_to_drugs[term]), term] = 1
     return df
 
 def parse_multiple(fns, row_sep='\n', col_sep='\t'):

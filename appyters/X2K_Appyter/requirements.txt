@@ -1,4 +1,4 @@
-appyter @ git+https://github.com/Maayanlab/appyter
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
 requests
 numpy
 tabulate
@@ -7,3 +7,4 @@ kaleido
 observable_jupyter
 pandas
 glasbey
+setuptools<81  # observable_jupyter imports pkg_resources (removed in setuptools 81)

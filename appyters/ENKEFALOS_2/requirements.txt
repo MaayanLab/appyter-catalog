@@ -1,11 +1,11 @@
-appyter==0.19.26
-IPython==8.12.3
-numpy==1.26.4
-pandas==2.2.2
-matplotlib==3.9.0
-seaborn==0.13.2
-networkx==3.2
-statsmodels==0.14.2
-requests==2.31.0
-imageio==2.34.1
-Pillow==10.3.0
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
+IPython
+numpy
+pandas
+matplotlib
+seaborn
+networkx
+statsmodels
+requests
+imageio
+Pillow

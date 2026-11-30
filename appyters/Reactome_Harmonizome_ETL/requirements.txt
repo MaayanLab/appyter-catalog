@@ -1,7 +1,7 @@
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
 anndata
-appyter @ git+https://github.com/MaayanLab/appyter
 bokeh
-harmonizome-helper @ git+https://github.com/MaayanLab/ETL-appyter-utilities@v0.2.2
+harmonizome-helper @ git+https://github.com/MaayanLab/ETL-appyter-utilities@c420a731210abba4f8e4f0dc8d8ddb022eae225b
 IPython
 leidenalg
 matplotlib
@@ -12,3 +12,4 @@ scikit-learn
 statsmodels
 tqdm
 xlrd
+pillow

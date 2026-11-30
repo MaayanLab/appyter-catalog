@@ -1,5 +1,5 @@
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
 git+https://bitbucket.org/liulab/mageck.git
-appyter @ git+https://github.com/Maayanlab/appyter
 ipython
 numpy
 pandas

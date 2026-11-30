@@ -449,7 +449,11 @@ def submit_enrichr_geneset(geneset, label):
         'list': (None, genes_str),
         'description': (None, label)
     }
-    response = requests.post(ENRICHR_URL, files=payload)
+    for _attempt in range(6):
+        response = requests.post(ENRICHR_URL, files=payload)
+        if response.status_code != 429: break
+        # Enrichr rate limits bursts of requests
+        __import__('time').sleep(2 ** _attempt)
     if not response.ok:
         raise Exception('Error analyzing gene list', response.text)
     time.sleep(1)
@@ -479,10 +483,14 @@ def get_enrichr_results(user_list_id, gene_set_libraries, overlappingGenes=True,
     query_string = '?userListId=%s&backgroundType=%s'
     results = []
     for gene_set_library, label in gene_set_libraries.items():
-        response = requests.get(
-                    ENRICHR_URL +
-                       query_string % (user_list_id, gene_set_library)
-                )
+        for _attempt in range(6):
+            response = requests.get(
+                        ENRICHR_URL +
+                           query_string % (user_list_id, gene_set_library)
+                    )
+            if response.status_code != 429: break
+            # Enrichr rate limits bursts of requests
+            __import__('time').sleep(2 ** _attempt)
         if not response.ok:
             raise Exception('Error fetching enrichment results', response.text)
         time.sleep(1)
@@ -513,7 +521,11 @@ def get_libraries():
                 'TargetScan_microRNA': 'TargetScan_microRNA_2017',
                 'miRTarBase': 'miRTarBase_2017',
                 }
-    res = requests.get("https://maayanlab.cloud/speedrichr/api/datasetStatistics")
+    for _attempt in range(6):
+        res = requests.get("https://maayanlab.cloud/speedrichr/api/datasetStatistics")
+        if res.status_code != 429: break
+        # Enrichr rate limits bursts of requests
+        __import__('time').sleep(2 ** _attempt)
     if not res.ok:
         print(res.text)
         return libs
@@ -699,9 +711,9 @@ def plot_scatter(umap_df, values_dict, option_list, sample_names, caption_text, 
         node_size = 6
         
     if location == 'right':
-        plot = figure(plot_width=1000, plot_height=800)   
+        plot = figure(width=1000, height=800)   
     else:
-        plot = figure(plot_width=1000, plot_height=1000+20*len(category_list_dict[option_list[0]]))   
+        plot = figure(width=1000, height=1000+20*len(category_list_dict[option_list[0]]))   
     if category == True:
         unique_category_dict = dict()
         for option in option_list:
@@ -774,7 +786,7 @@ def plot_scatter(umap_df, values_dict, option_list, sample_names, caption_text, 
     plot.yaxis.major_label_text_font_size = '0pt'  # preferred method for removing tick labels
 
     default_text = "Figure {}. {}{}"
-    pre = Paragraph(text = default_text.format(figure_counter, caption_text, option_list[0]), width=500, height=100, style={"font-family":'Helvetica', "font-style": "italic"})
+    pre = Paragraph(text = default_text.format(figure_counter, caption_text, option_list[0]), width=500, height=100, styles={"font-family":'Helvetica', "font-style": "italic"})
     figure_counter += 1
     if dropdown == True:
         if category == True:
@@ -934,6 +946,9 @@ def differential_gene_expression_analysis(adata, diff_gex_method, enrichment_gro
 
 
 def visualize_enrichment_analysis(adata, signatures, meta_class_column_name, diff_gex_method, enrichr_libraries_filename, enrichr_libraries, enrichment_groupby, libraries_tab, gene_topk, bool_cluster, bool_plot, figure_counter, table_counter):
+    # writing to the obs of an AnnData view copies the data, leaving `adata.obs` references stale
+    if adata.is_view:
+        adata = adata.copy()
 
     topk_enrichment_terms = 3
     if diff_gex_method == "characteristic_direction":
@@ -1227,7 +1242,7 @@ def plot_rug(fig, dendrogram_fig, dendrogram_sample_index_list, adata_heatmap, n
     return fig, trace_idx, i
 def plot_dendrogram(fig, tmp_adata, frequent_genes, trace_idx=0):
     labels = tmp_adata.obs.index # ordered in cluster
-    data_array = tmp_adata.to_df().loc[:,frequent_genes]
+    data_array = tmp_adata.to_df().loc[:, sorted(frequent_genes)]
     genes = data_array.columns
 
     # Initialize figure by creating upper dendrogram for samples
@@ -1409,7 +1424,7 @@ def results_table(enrichment_dataframe, source_label, target_label, label, table
         enrichment_dataframe_subset[target_label.title()] = ['{nr_overlapping_genes} {geneset} '.format(**rowData)+target_label+'s' for index, rowData in enrichment_dataframe_subset.iterrows()]
         
         # Convert to HTML
-        pd.set_option('max.colwidth', -1)
+        pd.set_option('max.colwidth', None)
         html_table = enrichment_dataframe_subset.head(50)[['Rank', source_label, 'P-value', 'FDR', target_label.title()]].to_html(escape=False, index=False, classes='w-100')
         html_results = '<div style="max-height: 200px; overflow-y: scroll;">{}</div>'.format(html_table)
 

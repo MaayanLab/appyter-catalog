@@ -4,7 +4,6 @@ COMPOSE_ARGS ?=
 # Get all appyter directories
 APPYTERS = $(shell find appyters -name appyter.json -exec sh -c 'realpath --relative-to=appyters $$(dirname {})' \;)
 APPYTER_FILES = $(foreach appyter, $(APPYTERS), appyters/$(appyter)/appyter.json)
-DOCKERFILES = $(foreach appyter, $(APPYTERS), appyters/$(appyter)/Dockerfile)
 BUILD_APPYTERS = $(foreach appyter, $(APPYTERS), appyters/$(appyter)/.build)
 PUBLISH_APPYTERS = $(foreach appyter, $(APPYTERS), appyters/$(appyter)/.publish)
 DEPLOY_APPYTERS = $(foreach appyter, $(APPYTERS), appyters/$(appyter)/.deploy)
@@ -16,12 +15,9 @@ s+ = $(subst \ ,+,$1)
 compose/.build: $$(shell find $$(@D) -type f ! \( -name Dockerfile -o -name .build \) | sed 's/ /+/g')
 	touch $@
 
+# each appyter has its own Dockerfile, the catalog image (compose/catalog.Dockerfile) is built on top of it
 .SECONDEXPANSION:
-$(DOCKERFILES): compose/.build $$(call +s,$$(shell find $$(@D) -type f ! \( -name Dockerfile -o -name .build -o -name .deploy -o -name .publish \) | sed 's/ /+/g'))
-	$(PYTHON) compose/build_dockerfile.py $(shell basename $(shell dirname $@)) > $@
-
-.SECONDEXPANSION:
-$(BUILD_APPYTERS): docker-compose.yml $$(@D)/Dockerfile
+$(BUILD_APPYTERS): docker-compose.yml compose/catalog.Dockerfile compose/catalog_helper.py $$(call +s,$$(shell find $$(@D) -type f ! \( -name .build -o -name .deploy -o -name .publish \) | sed 's/ /+/g'))
 	docker-compose build appyter-$(shell basename $(shell dirname $@ | awk '{print tolower($$0)}')) && touch $@
 
 .SECONDEXPANSION:
@@ -32,7 +28,7 @@ $(PUBLISH_APPYTERS): docker-compose.yml $$(@D)/.build
 $(DEPLOY_APPYTERS): docker-compose.yml .env $$(@D)/.build
 	docker-compose up -d appyter-$(shell basename $(shell dirname $@ | awk '{print tolower($$0)}')) && touch $@
 
-docker-compose.yml: compose/.build $(DOCKERFILES)
+docker-compose.yml: compose/.build $(APPYTER_FILES)
 	$(PYTHON) compose/build_compose.py $(COMPOSE_ARGS) > $@
 
 app/public/appyters.json: compose/.build .env $(APPYTER_FILES)

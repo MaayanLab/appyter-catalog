@@ -1,8 +1,8 @@
-appyter @ git+https://github.com/Maayanlab/appyter
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
 requests
 pandas
 numpy
-maayanlab-bioinformatics @ git+https://github.com/Maayanlab/maayanlab-bioinformatics@v0.5.5
+maayanlab-bioinformatics @ git+https://github.com/MaayanLab/maayanlab-bioinformatics@v0.10.0
 
 fastcluster
 seaborn
@@ -13,3 +13,4 @@ qnorm
 scikit-learn
 react-scatter-board @ git+https://github.com/maayanlab/react-scatter-board
 react-GSEA @ git+https://github.com/maayanlab/react-GSEA@simplified
+dash

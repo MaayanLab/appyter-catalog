@@ -6,6 +6,7 @@ import time
 import traceback
 import urllib.request
 import xml.etree.ElementTree
+import dbm.dumb
 import shelve
 from threading import Thread, Event, Lock
 from queue import Queue, Empty
@@ -14,8 +15,10 @@ from contextlib import contextmanager
 @contextmanager
 def acquire_with_timeout(lock):
   assert lock.acquire(timeout=10), 'Timeout'
-  yield lock
-  lock.release()
+  try:
+    yield lock
+  finally:
+    lock.release()
 
 class NCBITaxonClient(Thread):
   def __init__(self, cachedir='.cached'):
@@ -25,7 +28,9 @@ class NCBITaxonClient(Thread):
     self._data_lock = Lock()
     self._join = False
     os.makedirs(cachedir, exist_ok=True)
-    self._local_data = shelve.open(os.path.join(cachedir, 'ncbitaxon.cache'))
+    # the cache is shared between threads (guarded by _data_lock), so we avoid the sqlite dbm backend
+    #  (the default since python 3.13) which can only be used from the thread which created it
+    self._local_data = shelve.Shelf(dbm.dumb.open(os.path.join(cachedir, 'ncbitaxon.cache'), 'c'))
   #
   def run(self):
     # when _join is set, we'll exit the loop when the queue is empty

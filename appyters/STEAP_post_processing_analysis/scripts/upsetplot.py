@@ -95,7 +95,8 @@ def make_df_upset(
         ['specificity_id', 'annotation']
     )['group'].agg(list).reset_index()
     df_sliced_upset['group'] = df_sliced_upset['group'].apply(set)
-    df_sliced_upset = df_sliced_upset['group'].value_counts().reset_index()
+    # name the columns as pandas<2 did: the sets in `index`, their counts in `group`
+    df_sliced_upset = df_sliced_upset['group'].value_counts().rename_axis('index').reset_index(name='group')
 #     groups = list(df_sliced['group'].unique())
     groups = list(gwas_group_dict.keys())[::-1]
     for g in groups:

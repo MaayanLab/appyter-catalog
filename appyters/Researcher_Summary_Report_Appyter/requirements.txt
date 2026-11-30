@@ -1,14 +1,14 @@
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
 requests
 biopython
 numpy
 pandas
 matplotlib
-appyter
 plotly
 wordcloud
 scholarly
 kaleido
 beautifulsoup4
-Pillow==9.5.0
+Pillow
 google-search-results
 parsel

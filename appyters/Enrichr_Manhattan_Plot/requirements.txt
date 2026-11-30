@@ -1,8 +1,7 @@
-appyter @ git+https://github.com/MaayanLab/appyter
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
 pandas
 numpy
 requests
 matplotlib
 ipython
-bokeh==2.0.2
-jinja2>=3.0,<3.1
+bokeh

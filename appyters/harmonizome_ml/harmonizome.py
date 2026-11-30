@@ -38,7 +38,7 @@ def getfshape(fn, row_sep='\n', col_sep='\t', open_args={}):
 
 def parse(fn, column_size=3, index_size=3, shape=None,
           index_fmt=np.ndarray, data_fmt=np.ndarray,
-          index_dtype=np.object, data_dtype=np.float64,
+          index_dtype=object, data_dtype=np.float64,
           col_sep='\t', row_sep='\n',
           open_args={}):
   '''
@@ -102,12 +102,12 @@ def parse_df(fn, sparse=False, default_fill_value=None,
     index=pd.Index(
       data=index,
       name=str(index_names),
-      dtype=np.object,
+      dtype=object,
     ),
     columns=pd.Index(
       data=columns,
       name=str(column_names),
-      dtype=np.object,
+      dtype=object,
     ),
     **df_args,
   )

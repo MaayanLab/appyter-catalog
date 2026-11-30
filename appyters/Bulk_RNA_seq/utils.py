@@ -578,7 +578,11 @@ def submit_enrichr_geneset(geneset, label=''):
         'list': (None, genes_str),
         'description': (None, label)
     }
-    response = requests.post(ENRICHR_URL, files=payload)
+    for _attempt in range(6):
+        response = requests.post(ENRICHR_URL, files=payload)
+        if response.status_code != 429: break
+        # Enrichr rate limits bursts of requests
+        __import__('time').sleep(2 ** _attempt)
     if not response.ok:
         raise Exception('Error analyzing gene list')
     time.sleep(0.5)
@@ -592,10 +596,14 @@ def get_enrichr_results(user_list_id, gene_set_libraries, overlappingGenes=True,
     query_string = '?userListId=%s&backgroundType=%s'
     results = []
     for gene_set_library, label in gene_set_libraries.items():
-        response = requests.get(
-                    ENRICHR_URL +
-                       query_string % (user_list_id, gene_set_library)
-                )
+        for _attempt in range(6):
+            response = requests.get(
+                        ENRICHR_URL +
+                           query_string % (user_list_id, gene_set_library)
+                    )
+            if response.status_code != 429: break
+            # Enrichr rate limits bursts of requests
+            __import__('time').sleep(2 ** _attempt)
         if not response.ok:
             raise Exception('Error fetching enrichment results')
 
@@ -778,7 +786,7 @@ def results_table(enrichment_dataframe, source_label, target_label, notebook_met
         # enrichment_dataframe[target_label.title()] = ['<span class="gene-tooltip">{nr_overlapping_genes} {geneset} '.format(**rowData)+target_label+'s<div class="gene-tooltip-text">{overlapping_genes}</div></span>'.format(**rowData) for index, rowData in enrichment_dataframe.iterrows()]
 
         # Convert to HTML
-        pd.set_option('max.colwidth', -1)
+        pd.set_option('max.colwidth', None)
         html_table = enrichment_dataframe_subset.head(50)[['Rank', source_label, 'P-value', 'FDR', target_label.title()]].to_html(escape=False, index=False, classes='w-100')
         html_results = '<div style="max-height: 200px; overflow-y: scroll;">{}</div>'.format(html_table)
 
@@ -949,7 +957,7 @@ def plot_l1000fwd(l1000fwd_results, figure_counter, table_counter, notebook_meta
             signature_txt = signature_dataframe.to_csv(sep='\t')
 
             # Display table
-            pd.set_option('max.colwidth', -1)
+            pd.set_option('max.colwidth', None)
             signature_dataframe['Signature ID'] = ['<a href="http://maayanlab.cloud/dmoa/sig/{x}" target="_blank">{x}</a>'.format(**locals()) for x in signature_dataframe['Signature ID']]
             table_html = signature_dataframe.to_html(escape=False, classes='w-100')
             

@@ -34,17 +34,17 @@ The appter-catalog does several things to permit integration of several independ
 3. `validate/validate_merge.py` executes, validating the structure of the directory including
     1. Asserting that `appyter.json` is formatted according to the `schema/appyter-validator.json` json-schema validator
     2. Asserting that other relevant files are present
-    3. Uses `compose/build_dockerfile.py` to construct and build a Dockerfile the same way it would be done in production
+    3. Builds the appyter's own `Dockerfile`, then the catalog image on top of it (`compose/catalog.Dockerfile`) the same way it is done in production, and runs the appyter's default example end to end (`nbconstruct` + `nbexecute`)
 4. PR is accepted if and only if the validation and manual review is passed
 5. `Makefile` can be used to facilitate the remaining steps
-6. Run `compose/build_dockerfile.py` for each appyter to inject `override`s, `catalog_helper`, and construct a Dockerfile for the `appyter`
-    1. When built, the files in `deploy/override` will be merged (using `compose/catalog_helper.py`) with the appyter's own `appyter` overrides
+6. Each appyter provides its own `Dockerfile` (created with `cookiecutter gh:maayanlab/server-templates --directory docker-base`), producing a standalone image of the appyter (`appyter-<name>:<version>-base`)
+    1. The catalog image (`appyter-<name>:<version>`) is built on top of it with `compose/catalog.Dockerfile`, adding `compose/catalog_helper.py` and the files in `deploy/override`, which are merged with the appyter's own templates at runtime by `appyter-catalog-helper entrypoint`
 7. Run `compose/build_appyters.py` to build a unified `appyters.json` file, containing information about each appyter for the `app`
 8. Run `cd app && npm i && npm run build` to build the `app` (written in nodejs) with the most recently rendered `appyters.json`
 9. Run `compose/build_compose.py` to build a application wide `docker-compose.yml` which includes a unified proxy for serving all apps on one endpoint
 10. Run `docker-compose build` to build all Dockerfiles for the `appyters` and the `app`
     1. Variables in `.env` are automatically loaded by `docker-compose`
-    2. `appyter_version` in `.env` is used as a `Dockerfile arg` permitting easy updates to the version used by all `appyters`
+    2. Each appyter pins its own `appyter` version in its `requirements.txt`; the `appyter-<name>-base` services (in the `base` profile, never started) build the appyter's own image which the catalog image is built from
     3. A `postgres` database is used through `postgrest` for `app` state.
         1. `postgres/migrations` contains the `postgres` schema of that database, which are applied at database initialization in `postgres/Dockerfile`
 11. Run `docker-compose up -d` to start all docker containers in the application.

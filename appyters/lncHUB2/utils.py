@@ -104,7 +104,11 @@ def Enrichr_API(enrichr_gene_list, description):
         'description': (None, description)
     }
 
-    response = requests.post(ENRICHR_URL, files=payload)
+    for _attempt in range(6):
+        response = requests.post(ENRICHR_URL, files=payload)
+        if response.status_code != 429: break
+        # Enrichr rate limits bursts of requests
+        __import__('time').sleep(2 ** _attempt)
     if not response.ok:
         return('Error')
     else:
@@ -118,7 +122,7 @@ def loadLibrary(library: str, overwrite: bool = False) -> str:
     if not os.path.exists("gmts/"+library +'.gmt' or overwrite):
         os.makedirs("gmts", exist_ok=True)
         print("Download Enrichr geneset library")
-        urllib.request.urlretrieve("https://maayanlab.cloud/Enrichr/geneSetLibrary?mode=text&libraryName="+library, "gmts/"+library+".gmt")
+        urllib.request.urlretrieve("https://maayanlab.cloud/speedrichr/api/geneSetLibrary?mode=text&libraryName="+library, "gmts/"+library+".gmt")
     else:
         print("File cached. To reload use loadLibrary(\""+library+"\", overwrite=True) instead.")
     return("gmts/"+library+".gmt")
@@ -267,7 +271,7 @@ def str_to_int(string, mod):
 
 def plot_scatter(x,y,values,query,title,min_val,max_val,arrow_loc,rank,filename):
     fig = plt.figure(figsize=(20,15))
-    plt.scatter(x, y, s=6, c=values, cmap=plt.cm.get_cmap('Reds'), vmin = min_val, vmax = max_val)
+    plt.scatter(x, y, s=6, c=values, cmap=plt.get_cmap('Reds'), vmin = min_val, vmax = max_val)
     cb = plt.colorbar()
     cb.set_label(label='Median Expression',fontsize=20)
     cb.ax.tick_params(labelsize=15) 
@@ -413,7 +417,7 @@ def plot_dynamic_scatter(umap_df, values_dict, option_list, sample_names, captio
  
 
     default_text = "Figure {}. {}{}"
-    pre = Paragraph(text = default_text.format(figure_counter, caption_text, first_selection), width=1000, height=10, style={"font-family":'Helvetica', "font-style": "italic"})
+    pre = Paragraph(text = default_text.format(figure_counter, caption_text, first_selection), width=1000, height=10, styles={"font-family":'Helvetica', "font-style": "italic"})
     figure_counter += 1
     if dropdown == True:
         if category == True:
@@ -495,6 +499,8 @@ def plot_dynamic_scatter(umap_df, values_dict, option_list, sample_names, captio
     # save(col)
 
 def check_chrom(chr):
+    # pandas 3's astype(str) keeps missing values as NaN rather than 'nan'
+    chr = str(chr)
     if len(chr) > 3:
         return 'NA'
     return chr
@@ -617,7 +623,7 @@ def network_vis(QUERY,LNCRNA_COEXP,GENES_2_ENSEMBL,ROW_GENES, path):
     for i,node in enumerate(LNCRNA_COEXP[1:6].index):
         if node not in list(lncRNA_connections['Node1']):
             if node not in list(lncRNA_connections['Node2']):
-                    df_add = pd.DataFrame({'Node1':node,'Node2':QUERY,'Correlation':LNCRNA_COEXP["Pearson's Correlation Coefficient"][i+1]}, index=[0])
+                    df_add = pd.DataFrame({'Node1':node,'Node2':QUERY,'Correlation':LNCRNA_COEXP["Pearson's Correlation Coefficient"].iloc[i+1]}, index=[0])
                     all_edges_df = pd.concat([all_edges_df, df_add])
 
 
@@ -630,7 +636,7 @@ def network_vis(QUERY,LNCRNA_COEXP,GENES_2_ENSEMBL,ROW_GENES, path):
     # Get hover titles for nodes
     titles = []
     for i,x in enumerate(network.index):
-        titles.append(str(x)+ "(Chromosome:" + network['Chromosome'][i]+")")
+        titles.append(str(x)+ "(Chromosome:" + network['Chromosome'].iloc[i]+")")
     titles.append(QUERY+ "(Chromosome:" + ensembl_2_chromsome[GENES_2_ENSEMBL[QUERY]]+")")
 
     # Get node colors

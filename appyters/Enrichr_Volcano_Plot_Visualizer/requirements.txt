@@ -1,8 +1,8 @@
-maayanlab-bioinformatics @ git+https://github.com/Maayanlab/maayanlab-bioinformatics@v0.5.5
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
+maayanlab-bioinformatics @ git+https://github.com/MaayanLab/maayanlab-bioinformatics@v0.10.0
 
 pandas
 numpy
 requests
 matplotlib
 bokeh
-jinja2>=3.0,<3.1

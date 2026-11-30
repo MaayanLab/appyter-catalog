@@ -1,11 +1,10 @@
-appyter
-maayanlab-bioinformatics @ git+https://github.com/Maayanlab/maayanlab-bioinformatics@v0.5.9
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
+maayanlab-bioinformatics[limma_voom] @ git+https://github.com/MaayanLab/maayanlab-bioinformatics@v0.10.0
 matplotlib
 matplotlib_venn
 numpy
-pandas==2.0
+pandas
 plotly
 qnorm
-rpy2
 s3fs
 scikit-learn

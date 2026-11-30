@@ -1,4 +1,5 @@
-appyter @ git+https://github.com/MaayanLab/appyter
-harmonizome-helper @ git+https://github.com/MaayanLab/ETL-appyter-utilities
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
+harmonizome-helper @ git+https://github.com/MaayanLab/ETL-appyter-utilities@c420a731210abba4f8e4f0dc8d8ddb022eae225b
 pandas
 numpy
+rdkit

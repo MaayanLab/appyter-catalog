@@ -1,10 +1,10 @@
-appyter @ git+https://github.com/Maayanlab/appyter
-maayanlab-bioinformatics @ git+https://github.com/Maayanlab/maayanlab-bioinformatics@v0.5.5
+appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
+maayanlab-bioinformatics @ git+https://github.com/MaayanLab/maayanlab-bioinformatics@v0.10.0
 
 ipython
 jupyter
-pandas==1.0.3
-numpy==1.19.0
+pandas
+numpy
 scipy
 matplotlib
 seaborn
@@ -14,3 +14,4 @@ plotly-express
 tqdm
 scikit-learn
 umap-learn
+plotly

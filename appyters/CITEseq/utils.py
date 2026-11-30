@@ -113,6 +113,12 @@ def load_metadata(adata, meta_data_filename, meta_class_column_name):
 def load_data(dataset_name, rnaseq_data_filename, adt_data_filename, mtx_data_filename_rna, gene_data_filename_rna, barcode_data_filename_rna, mtx_data_filename_adt, gene_data_filename_adt, barcode_data_filename_adt, meta_data_filename=None, meta_class_column_name=None, table_counter=1):
     adata = None
     adata_adt = None
+    # empty file fields are None
+    rnaseq_data_filename, adt_data_filename, mtx_data_filename_rna, gene_data_filename_rna, barcode_data_filename_rna, \
+        mtx_data_filename_adt, gene_data_filename_adt, barcode_data_filename_adt = (
+            f or "" for f in (rnaseq_data_filename, adt_data_filename, mtx_data_filename_rna, gene_data_filename_rna, barcode_data_filename_rna,
+                              mtx_data_filename_adt, gene_data_filename_adt, barcode_data_filename_adt)
+        )
     
     # plain text
     if rnaseq_data_filename != "":
@@ -326,9 +332,9 @@ def plot_scatter(umap_df, values_dict, option_list, sample_names, caption_text, 
     # init plot
     source = ColumnDataSource(data=dict(x=umap_df["x"], y=umap_df["y"], values=values_dict[option_list[0]], names=sample_names))
     if location == 'right':
-        plot = figure(plot_width=800, plot_height=600)   
+        plot = figure(width=800, height=600)   
     else:
-        plot = figure(plot_width=600, plot_height=600+20*len(category_list_dict[option_list[0]]))   
+        plot = figure(width=600, height=600+20*len(category_list_dict[option_list[0]]))   
     if category == True:
         unique_category_dict = dict()
         for option in option_list:
@@ -391,7 +397,7 @@ def plot_scatter(umap_df, values_dict, option_list, sample_names, caption_text, 
     plot.yaxis.major_label_text_font_size = '0pt'  # preferred method for removing tick labels
 
     default_text = "Figure {}. {}{}"
-    pre = Paragraph(text = default_text.format(figure_counter, caption_text, option_list[0]), width=500, height=100, style={"font-family":'Helvetica', "font-style": "italic"})
+    pre = Paragraph(text = default_text.format(figure_counter, caption_text, option_list[0]), width=500, height=100, styles={"font-family":'Helvetica', "font-style": "italic"})
     figure_counter += 1
     if dropdown == True:
         if category == True:
@@ -469,7 +475,7 @@ def clustering(adata, adata_adt, dataset, bool_plot, figure_counter, batch_corre
     joint.obsm['protein'] = adata_adt.to_df()
 
     joint.uns['neighbors'] = {}
-    joint.uns['neighbors']['connectivities'] = average_graphs([adata.uns['neighbors']['connectivities'], adata_adt.uns['neighbors']['connectivities']])
+    joint.uns['neighbors']['connectivities'] = average_graphs([adata.obsp['connectivities'], adata_adt.obsp['connectivities']])
     joint.uns['neighbors']['connectivities_key'] = 'connectivities'
     joint.uns['neighbors']['distances_key'] = 'distances'
     joint.uns['neighbors']['params'] = {'n_neighbors': 30, 'method': 'umap', 'random_state': 0, 'metric': 'euclidean'}
@@ -553,6 +559,9 @@ def differential_gene_expression_analysis(joint, diff_gex_method, enrichment_gro
     return signatures, bool_cluster, table_counter
 
 def visualize_enrichment_analysis(joint, signatures, meta_class_column_name, diff_gex_method, enrichr_libraries_filename, enrichr_libraries, enrichment_groupby, libraries_tab, gene_topk, bool_cluster, bool_plot, figure_counter, table_counter):
+    # writing to the obs of an AnnData view copies the data, leaving `joint.obs` references stale
+    if joint.is_view:
+        joint = joint.copy()
     
     if diff_gex_method == "characteristic_direction":
         fc_colname = "CD-coefficient"
@@ -882,7 +891,11 @@ def submit_enrichr_geneset(geneset, label):
         'list': (None, genes_str),
         'description': (None, label)
     }
-    response = requests.post(ENRICHR_URL, files=payload)
+    for _attempt in range(6):
+        response = requests.post(ENRICHR_URL, files=payload)
+        if response.status_code != 429: break
+        # Enrichr rate limits bursts of requests
+        __import__('time').sleep(2 ** _attempt)
     if not response.ok:
         raise Exception('Error analyzing gene list')
     time.sleep(0.5)
@@ -912,10 +925,14 @@ def get_enrichr_results(user_list_id, gene_set_libraries, overlappingGenes=True,
     query_string = '?userListId=%s&backgroundType=%s'
     results = []
     for gene_set_library, label in gene_set_libraries.items():
-        response = requests.get(
-                    ENRICHR_URL +
-                       query_string % (user_list_id, gene_set_library)
-                )
+        for _attempt in range(6):
+            response = requests.get(
+                        ENRICHR_URL +
+                           query_string % (user_list_id, gene_set_library)
+                    )
+            if response.status_code != 429: break
+            # Enrichr rate limits bursts of requests
+            __import__('time').sleep(2 ** _attempt)
         if not response.ok:
             raise Exception('Error fetching enrichment results')
 
@@ -1174,7 +1191,7 @@ def results_table(enrichment_dataframe, source_label, target_label, table_counte
         # enrichment_dataframe[target_label.title()] = ['<span class="gene-tooltip">{nr_overlapping_genes} {geneset} '.format(**rowData)+target_label+'s<div class="gene-tooltip-text">{overlapping_genes}</div></span>'.format(**rowData) for index, rowData in enrichment_dataframe.iterrows()]
 
         # Convert to HTML
-        pd.set_option('max.colwidth', -1)
+        pd.set_option('max.colwidth', None)
         html_table = enrichment_dataframe_subset.head(50)[['Rank', source_label, 'P-value', 'FDR', target_label.title()]].to_html(escape=False, index=False, classes='w-100')
         html_results = '<div style="max-height: 200px; overflow-y: scroll;">{}</div>'.format(html_table)
 
