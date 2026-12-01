@@ -37,6 +37,9 @@ spec:
           value: api
         - name: PGRST_DB_ANON_ROLE
           value: guest
+        # sets the per-claim settings the accounts schema uses (deploy/postgres/migrations/07_jwt_claims)
+        - name: PGRST_DB_PRE_REQUEST
+          value: postgrest.pre_request
         - name: PGRST_SERVER_PROXY_URI
           value: {{ printf "%s://%s/postgrest" (include "platform.scheme" .) .Values.host | quote }}
         {{- with .Values.postgrest.jwtSecret }}
@@ -47,9 +50,28 @@ spec:
         - name: PGRST_ROLE_CLAIM_KEY
           value: {{ . | quote }}
         {{- end }}
+        # health endpoints (/live, /ready)
+        - name: PGRST_ADMIN_SERVER_PORT
+          value: "3001"
         ports:
         - name: http
           containerPort: 3000
+        - name: admin
+          containerPort: 3001
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: admin
+          periodSeconds: 5
+        # postgrest may not recover its schema cache when it started while postgres was unavailable
+        #  (e.g. both restarted by an upgrade), so it's restarted if it stays unready
+        livenessProbe:
+          httpGet:
+            path: /ready
+            port: admin
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          failureThreshold: 6
         {{- with .Values.postgrest.resources }}
         resources:
           {{- toYaml . | nindent 10 }}

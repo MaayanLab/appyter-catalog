@@ -17,7 +17,7 @@ postgrestUrl: http://appyters-postgrest.appyters.svc:3000
 # where executions store their output, an fsspec uri with credentials kept in a secret
 #  which must exist in each namespace appyters are deployed in:
 #  kubectl create secret generic -n appyters appyters-data-dir \
-#    --from-literal=APPYTER_DATA_DIR='s3://storage/appyters/#?key=...&secret=...&client_kwargs.endpoint_url=https://...'
+#    --from-literal=APPYTER_DATA_DIR='s3://appyters-data/#?key=...&secret=...&client_kwargs.endpoint_url=https://...'
 dataDir:
   existingSecret: appyters-data-dir
 

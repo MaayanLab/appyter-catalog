@@ -1,12 +1,19 @@
 {{- with .Values.storageProxy }}
 {{- if .enabled }}
 {{- if $.Values.s3.enabled }}
-{{- fail "storageProxy and s3 both serve /<bucket>/, enable only one" }}
+{{- fail "storageProxy and s3 are alternatives, enable only one" }}
 {{- end }}
 {{- if not $.Values.ingress.traefik }}
 {{- fail "storageProxy requires traefik (ingress.traefik)" }}
 {{- end }}
-# /<bucket>/ (e.g. links to uploaded files) is proxied to the external s3 storage
+{{- if not (has .mode (list "proxy" "redirect")) }}
+{{- fail "storageProxy.mode must be proxy or redirect" }}
+{{- end }}
+{{- $redirect := eq .mode "redirect" }}
+{{- if $redirect }}
+{{- $_ := required "storageProxy.url is required for mode redirect" .url }}
+{{- else }}
+# paths served from the external s3 storage (e.g. ceph rgw), see storageProxy in values.yaml
 apiVersion: v1
 kind: Service
 metadata:
@@ -19,40 +26,65 @@ metadata:
     traefik.ingress.kubernetes.io/service.passhostheader: "false"
 spec:
   type: ExternalName
-  externalName: {{ required "storageProxy.host is required" .host | quote }}
+  externalName: {{ required "storageProxy.host is required for mode proxy" .host | quote }}
   ports:
   - name: s3
     port: {{ .port }}
+{{- end }}
+{{- range $i, $route := .routes }}
+{{- $path := required "storageProxy.routes[].path is required" $route.path }}
+{{- $target := $route.target | default $path }}
+{{- if or (not (hasPrefix "/" $path)) (not (hasSuffix "/" $path)) (not (hasPrefix "/" $target)) (not (hasSuffix "/" $target)) }}
+{{- fail (printf "storageProxy.routes: path & target must start & end with / (%s => %s)" $path $target) }}
+{{- end }}
+{{- $name := printf "appyters-storage-%d" $i }}
+{{- $middleware := or $redirect (ne $path $target) }}
 ---
+{{- if $redirect }}
+# {{ $path }} => redirect to {{ trimSuffix "/" $.Values.storageProxy.url }}{{ $target }}
+{{- else }}
+# {{ $path }} => {{ $.Values.storageProxy.scheme }}://{{ $.Values.storageProxy.host }}{{ $target }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: appyters-storage
+  name: {{ $name }}
   labels:
     {{- include "platform.labels" $ | nindent 4 }}
   annotations:
     {{- with $.Values.ingress.annotations }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
-    {{- if .addPrefix }}
-    traefik.ingress.kubernetes.io/router.middlewares: {{ printf "%s-appyters-storage-addprefix@kubernetescrd" $.Release.Namespace }}
+    {{- if $middleware }}
+    traefik.ingress.kubernetes.io/router.middlewares: {{ printf "%s-%s@kubernetescrd" $.Release.Namespace $name }}
     {{- end }}
 spec:
+  {{- /* when redirecting, the middleware answers before the backend (the catalog) is reached */}}
+  {{- $backend := ternary "appyters-catalog" "appyters-storage" $redirect }}
+  {{- $port := ternary "http" "s3" $redirect }}
   {{- $paths := list
-    (dict "path" (printf "/%s/" .bucket) "pathType" "Prefix" "backend" (dict "service" (dict "name" "appyters-storage" "port" (dict "name" "s3"))))
+    (dict "path" $path "pathType" "Prefix" "backend" (dict "service" (dict "name" $backend "port" (dict "name" $port))))
   }}
   {{- include "platform.ingressSpec" (dict "root" $ "paths" $paths) | nindent 2 }}
-{{- if .addPrefix }}
+{{- if $middleware }}
 ---
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
-  name: appyters-storage-addprefix
+  name: {{ $name }}
   labels:
     {{- include "platform.labels" $ | nindent 4 }}
 spec:
-  addPrefix:
-    prefix: {{ .addPrefix | quote }}
+  {{- if $redirect }}
+  redirectRegex:
+    regex: {{ printf "^[a-z]+://[^/]+%s(.*)" (regexQuoteMeta $path) | quote }}
+    replacement: {{ printf "%s%s$1" (trimSuffix "/" $.Values.storageProxy.url) $target | quote }}
+  {{- else }}
+  replacePathRegex:
+    regex: {{ printf "^%s(.*)" (regexQuoteMeta $path) | quote }}
+    replacement: {{ printf "%s$1" $target | quote }}
+  {{- end }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

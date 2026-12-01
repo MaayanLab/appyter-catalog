@@ -11,7 +11,6 @@
   import hashCode from '@/utils/hash_code'
   import intToRGB from '@/utils/int_to_rgb'
   import set_gte from '@/utils/set_gte'
-  import url_for from '@/utils/url_for'
 
   import appytersJson from '@/catalog.js'
 
@@ -70,14 +69,17 @@
 
   // get appyter hits
   async function get_pagehits() {
-    const response = await fetch(url_for({
-      path: `${base_url}/postgrest/pagehits`,
-      params: {
-        url: `like.${base_url}%`,
-      }
-    }))
-    const pagehits = await response.json()
-    for (const {url, hits} of pagehits) {
+    const response = await fetch(`${base_url}/postgrest/pagehits`)
+    // hits are recorded with the full url, which depends on the host the catalog was served on
+    //  (e.g. before a migration), so they're combined by path & attributed to this host
+    const hits_by_url = {}
+    for (const {url, hits} of await response.json()) {
+      let parsed
+      try { parsed = new URL(url) } catch (e) { continue }
+      const local_url = base_url + parsed.pathname + parsed.hash
+      hits_by_url[local_url] = (hits_by_url[local_url] || 0) + hits
+    }
+    for (const [url, hits] of Object.entries(hits_by_url)) {
       if (url.startsWith(base_url + '/#')) {
         const appyter_name = url.slice(base_url.length + 2)
         if (appyterLookup[appyter_name] !== undefined) {

@@ -11,6 +11,7 @@ __pycache__
 /app/public/appyters.json
 /data
 /docker-compose.yml
-/venv/deploy/values/appyter.yaml
+/venv
+/deploy/values/appyter.yaml
 /deploy/values/platform.yaml
 .k8s-deploy

@@ -80,6 +80,22 @@ postgrest:
   roleClaimKey: ""
   resources: {}
 
+# user accounts (keycloak) served at /auth, stored in the platform's postgres (schema `keycloak`).
+#  The catalog & appyters use the realm configured in catalog.config.keycloak, & postgrest verifies its
+#  tokens (postgrest.jwtSecret: the realm's public key, postgrest.roleClaimKey)
+keycloak:
+  enabled: false
+  image:
+    repository: quay.io/keycloak/keycloak
+    tag: "26.8.2"
+    pullPolicy: IfNotPresent
+  # the initial admin of a new database (the master realm), the password is generated when empty
+  adminUser: admin
+  adminPassword: ""
+  # additional KC_* configuration
+  env: {}
+  resources: {}
+
 # queues executions submitted by appyters and runs them as kubernetes jobs (in this namespace),
 #  appyters use it with `execution.orchestrator` (see the appyter chart)
 orchestrator:
@@ -96,19 +112,27 @@ orchestrator:
   timeout: ""
   resources: {}
 
-# proxy /<bucket>/ to external s3 storage (path-style, e.g. a ceph rgw), so that /storage/appyters/<file>
-#  links (uploaded files in the catalog) resolve to <scheme>://<host>[<addPrefix>]/storage/appyters/<file>.
-#  traefik must allow ExternalName services (providers.kubernetesIngress.allowExternalNameServices=true)
+# Serve paths from external s3 storage (e.g. a ceph rgw, path-style: /<bucket>/<key>).
+#  The catalog & appyters use two kinds of /storage/ urls:
+#   - /storage/<Appyter>/<file>: files hosted for the appyters (e.g. their example & data files)
+#   - /storage/appyters/input/<file>: uploads, stored in the appyters' dataDir (APPYTER_DATA_DIR)
 storageProxy:
   enabled: false
-  # the s3 endpoint's host (e.g. rgw.example.org or rook-ceph-rgw-store.rook-ceph.svc.cluster.local)
+  # redirect: redirect to the storage's public url (`url`)
+  # proxy: serve the files through the ingress (`scheme`://`host`:`port`), this requires traefik to allow
+  #  ExternalName services (providers.kubernetesIngress.allowExternalNameServices=true)
+  mode: redirect
+  # redirect: the storage's public url (e.g. https://s3.example.org)
+  url: ""
+  # proxy: the s3 endpoint (e.g. rgw.example.org or rook-ceph-rgw-store.rook-ceph.svc.cluster.local)
   host: ""
   port: 443
   scheme: https
-  # the path the catalog links to, the bucket executions store data in (see the appyters' dataDir)
-  bucket: storage
-  # a path prefix the storage expects in front of /<bucket>/ (e.g. /appyter)
-  addPrefix: ""
+  # public path prefix => path on the s3 endpoint (target defaults to the same path),
+  #  the most specific path wins
+  routes:
+  - path: /storage/
+    target: /storage/
 
 # bundled s3-compatible storage (RustFS) for development, served at /storage,
 #  production deployments should point the appyters' dataDir at their own s3 storage instead

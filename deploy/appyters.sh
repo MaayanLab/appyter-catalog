@@ -8,6 +8,7 @@
 #  deploy/appyters.sh platform-build              build the platform images (catalog ui, registry, orchestrator, postgres, postgrest, s3)
 #  deploy/appyters.sh platform-push               push them to $DOCKER_REGISTRY
 #  deploy/appyters.sh platform-deploy             helm upgrade --install the platform (charts/appyters-platform)
+#  deploy/appyters.sh db-restore <dump> --yes     replace the platform database with a dump (pg_dump -Fc or sql)
 #
 # <appyter> is its directory (appyters/<dir>) or its appyter.json name.
 #
@@ -135,6 +136,61 @@ cmd_platform-deploy() {
     "${HELM_ARGS[@]}" "$@"
 }
 
+# replace the platform's database with a dump (pg_dump -Fc or plain sql), e.g. of a previous deployment,
+#  user accounts (keycloak) are included as they're stored in the same database
+cmd_db-restore() {
+  local dump="$1" ns="${PLATFORM_NAMESPACE}" d
+  [ -f "${dump}" ] || { echo "dump ${dump} not found" >&2; exit 1; }
+  if [ "${2:-}" != "--yes" ]; then
+    echo "this replaces the database of the platform in namespace ${ns} with ${dump}, rerun with --yes to proceed" >&2
+    exit 1
+  fi
+  local pod=(kubectl exec -i -n "${ns}" appyters-postgres-0 --)
+  local remote=/var/lib/postgresql/restore.dump
+  # long-lived streams through kubectl exec are fragile, so the dump is uploaded in chunks (to the database's
+  #  volume), verified, and restored inside the pod
+  local chunks
+  chunks="$(mktemp -d)"
+  split -b 64M "${dump}" "${chunks}/chunk."
+  "${pod[@]}" rm -f "${remote}"
+  for d in "${chunks}"/chunk.*; do
+    "${pod[@]}" sh -c "cat >> ${remote}" < "${d}"
+  done
+  rm -rf "${chunks}"
+  if [ "$(sha256sum < "${dump}" | cut -d' ' -f1)" != "$("${pod[@]}" sh -c "sha256sum < ${remote}" | cut -d' ' -f1)" ]; then
+    echo "upload of ${dump} failed (checksum mismatch)" >&2; exit 1
+  fi
+  # nothing may use the database while it's replaced
+  local stopped=()
+  for d in appyters-postgrest appyters-keycloak; do
+    if kubectl get -n "${ns}" "deploy/${d}" >/dev/null 2>&1; then
+      kubectl scale -n "${ns}" "deploy/${d}" --replicas=0
+      stopped+=("${d}")
+    fi
+  done
+  for d in "${stopped[@]}"; do kubectl rollout status -n "${ns}" "deploy/${d}" --timeout=5m; done
+  "${pod[@]}" psql -v ON_ERROR_STOP=1 -U appyters postgres -c 'drop database if exists appyters with (force)' -c 'create database appyters owner appyters'
+  local restore
+  if [ "$(head -c 5 "${dump}")" = "PGDMP" ]; then
+    # the database roles (guest, standard, admin) already exist (deploy/postgres/migrations),
+    #  errors about objects which already exist (e.g. the public schema) are reported but not fatal
+    restore="pg_restore -U appyters -d appyters --no-owner --role=appyters ${remote}"
+  else
+    restore="psql -q -U appyters appyters -f ${remote}"
+  fi
+  "${pod[@]}" sh -c "rm -f ${remote}.log ${remote}.exit; setsid nohup sh -c '${restore} > ${remote}.log 2>&1; echo \$? > ${remote}.exit' > /dev/null 2>&1 &"
+  until "${pod[@]}" test -f "${remote}.exit"; do sleep 10; done
+  "${pod[@]}" cat "${remote}.log"
+  if [ "$("${pod[@]}" cat "${remote}.exit")" != "0" ]; then
+    echo "the restore reported errors (see above), review them before continuing" >&2
+  fi
+  "${pod[@]}" rm -f "${remote}" "${remote}.log" "${remote}.exit"
+  # migrations newer than the dump
+  "${pod[@]}" psql -v ON_ERROR_STOP=1 -U appyters appyters < deploy/postgres/migrations/07_jwt_claims/up.sql
+  for d in "${stopped[@]}"; do kubectl scale -n "${ns}" "deploy/${d}" --replicas=1; done
+  for d in "${stopped[@]}"; do kubectl rollout status -n "${ns}" "deploy/${d}" --timeout=15m; done
+}
+
 # allow sourcing for the helpers (deploy/k3d/dev.sh)
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   cmd="${1:-}"; shift || true
@@ -142,7 +198,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     build|push|deploy|image)
       [ $# -ge 1 ] || { echo "usage: $0 ${cmd} <appyter>" >&2; exit 1; }
       "cmd_${cmd}" "$@" ;;
-    platform-build|platform-push|platform-deploy) "cmd_${cmd}" "$@" ;;
-    *) sed -n '2,22p' "$0"; exit 1 ;;
+    platform-build|platform-push|platform-deploy|db-restore) "cmd_${cmd}" "$@" ;;
+    *) sed -n '2,23p' "$0"; exit 1 ;;
   esac
 fi

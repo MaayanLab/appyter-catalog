@@ -12,6 +12,22 @@ catalog:
   config:
     docker_org: maayanlab
     # ga_id: G-XXXXXXX
+    # accounts (the appyters' pages use <their origin>/auth, see deploy/override/templates/base.j2)
+    keycloak:
+      url: https://appyters.example.org/auth
+      realm: appyters
+      clientId: appyter-catalog
+
+# accounts, served at /auth & stored in the platform's postgres (schema keycloak)
+keycloak:
+  enabled: true
+
+postgrest:
+  # the keycloak realm's published signing keys (its jwks, with kid), from
+  #  https://appyters.example.org/auth/realms/appyters/protocol/openid-connect/certs
+  jwtSecret: '{"keys":[...]}'
+  # where keycloak tokens carry the database role (json path, postgrest >= 16)
+  roleClaimKey: '$.resource_access["appyter-catalog"].roles[0]'
 
 orchestrator:
   # concurrent executions overall & of any one appyter
@@ -20,10 +36,15 @@ orchestrator:
   # seconds before an execution is cancelled
   timeout: 86400
 
-# /storage/... links to files in the appyters' s3 storage
+# /storage/... urls are served from the s3 storage (see storageProxy in charts/appyters-platform/values.yaml)
 storageProxy:
   enabled: true
-  host: s3.example.org
-  port: 443
-  scheme: https
-  bucket: storage
+  mode: redirect
+  url: https://s3.example.org
+  routes:
+  # uploads (the appyters' dataDir, s3://appyters-data/ with input/ & output/)
+  - path: /storage/appyters/
+    target: /appyters-data/
+  # files hosted for the appyters
+  - path: /storage/
+    target: /appyters/

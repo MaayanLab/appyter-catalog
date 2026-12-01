@@ -46,12 +46,5 @@ export async function load_catalog() {
     window.gtag('config', catalog.ga_id)
     load_script(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(catalog.ga_id)}`).catch(console.error)
   }
-  if (catalog.keycloak !== undefined) {
-    try {
-      await load_script(`${catalog.keycloak.url}/js/keycloak.js`)
-    } catch (e) {
-      console.error(e)
-    }
-  }
   return catalog
 }

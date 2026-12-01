@@ -1,0 +1,138 @@
+{{- if .Values.keycloak.enabled }}
+{{- if not .Values.postgres.enabled }}
+{{- fail "keycloak stores its data in the platform's postgres (postgres.enabled)" }}
+{{- end }}
+{{- $c := dict "root" $ "component" "appyters-keycloak" }}
+{{- $adminPassword := include "platform.secretValue" (dict "root" $ "secret" "appyters-keycloak" "key" "KC_BOOTSTRAP_ADMIN_PASSWORD" "value" .Values.keycloak.adminPassword) }}
+# user accounts (realm `appyters`), served at /auth. Its data lives in the `keycloak` schema of the platform's
+#  postgres (deploy/postgres/migrations/06_keycloak), so it's included in database dumps & restores.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: appyters-keycloak
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  # only used when the master realm has no admin yet (a new database)
+  KC_BOOTSTRAP_ADMIN_USERNAME: {{ .Values.keycloak.adminUser | quote }}
+  KC_BOOTSTRAP_ADMIN_PASSWORD: {{ $adminPassword | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: appyters-keycloak
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  # a database migration may run on startup (e.g. after a keycloak upgrade), never run two versions at once
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "platform.selectorLabels" $c | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "platform.selectorLabels" $c | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+      - name: keycloak
+        image: {{ printf "%s:%s" .Values.keycloak.image.repository .Values.keycloak.image.tag }}
+        imagePullPolicy: {{ .Values.keycloak.image.pullPolicy }}
+        args: ["start"]
+        envFrom:
+        - secretRef:
+            name: appyters-keycloak
+        env:
+        - name: KC_DB
+          value: postgres
+        - name: KC_DB_URL
+          value: {{ printf "jdbc:postgresql://appyters-postgres:5432/%s" .Values.postgres.database | quote }}
+        - name: KC_DB_SCHEMA
+          value: keycloak
+        - name: KC_DB_USERNAME
+          value: {{ .Values.postgres.user | quote }}
+        - name: KC_DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: appyters-postgres
+              key: POSTGRES_PASSWORD
+        - name: KC_HTTP_RELATIVE_PATH
+          value: /auth
+        - name: KC_HOSTNAME
+          value: {{ printf "%s://%s/auth" (include "platform.scheme" .) .Values.host | quote }}
+        # tls is terminated by the ingress controller
+        - name: KC_HTTP_ENABLED
+          value: "true"
+        - name: KC_PROXY_HEADERS
+          value: xforwarded
+        - name: KC_HEALTH_ENABLED
+          value: "true"
+        {{- range $key, $value := .Values.keycloak.env }}
+        - name: {{ $key }}
+          value: {{ $value | quote }}
+        {{- end }}
+        ports:
+        - name: http
+          containerPort: 8080
+        - name: management
+          containerPort: 9000
+        # a database migration (e.g. of an older keycloak's data) can take a while
+        startupProbe:
+          httpGet:
+            path: /auth/health/started
+            port: management
+          periodSeconds: 10
+          failureThreshold: 90
+        readinessProbe:
+          httpGet:
+            path: /auth/health/ready
+            port: management
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /auth/health/live
+            port: management
+          periodSeconds: 30
+          failureThreshold: 5
+        {{- with .Values.keycloak.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: appyters-keycloak
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "platform.selectorLabels" $c | nindent 4 }}
+  ports:
+  - name: http
+    port: 8080
+    targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: appyters-keycloak
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- $paths := list
+    (dict "path" "/auth/" "pathType" "Prefix" "backend" (dict "service" (dict "name" "appyters-keycloak" "port" (dict "name" "http"))))
+  }}
+  {{- include "platform.ingressSpec" (dict "root" $ "paths" $paths) | nindent 2 }}
+{{- end }}

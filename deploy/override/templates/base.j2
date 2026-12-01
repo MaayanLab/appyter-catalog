@@ -60,13 +60,13 @@
     CATALOG_APP_NAME: window.location.pathname.split('/')[1],
     keycloak: {
       params: {
-        url: 'https://appyters.maayanlab.cloud/auth',
+        url: window.location.origin + '/auth',
         realm: 'appyters',
         clientId: 'appyter-catalog',
       },
       init: {
         onLoad: 'check-sso',
-        silentCheckSsoRedirectUri: window._config.CATALOG_ORIGIN + '/silent-check-sso.html',
+        silentCheckSsoRedirectUri: window.location.origin + '/silent-check-sso.html',
       },
     },
     pagehit: function (view) {

@@ -1,4 +1,4 @@
-// analytics & keycloak are configured at runtime (see catalog.js)
+// analytics & keycloak are configured at runtime (see catalog.js & stores/keycloak_auth_store.js)
 const jsonld = {
   "@context": "http://schema.org",
   "@type":"WebSite",

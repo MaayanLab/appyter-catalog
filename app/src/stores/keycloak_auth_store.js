@@ -1,4 +1,5 @@
 import appyterJson from '@/catalog.js'
+import Keycloak from 'keycloak-js'
 import { writable } from 'svelte/store'
 import hash from '@/stores/url_hash_store.js'
 import with_timeout from '@/utils/with_timeout'
@@ -6,6 +7,7 @@ import with_timeout from '@/utils/with_timeout'
 function keycloak_auth_store(keycloakProps) {
   const initStore = {}
   try {
+    if (keycloakProps === undefined) throw new Error('keycloak is not configured')
     Object.assign(initStore, {
       state: 'init',
       keycloak: new Keycloak(keycloakProps),
@@ -37,7 +39,7 @@ function keycloak_auth_store(keycloakProps) {
           set({ state: 'guest', keycloak })
         },
       })
-      const authenticated = await with_timeout(keycloak.init, 5000)({
+      const authenticated = await with_timeout(keycloak.init.bind(keycloak), 5000)({
         onLoad: 'check-sso',
         silentCheckSsoRedirectUri: `${window.location.origin}/silent-check-sso.html`,
         redirectUri: window.location.href + (window.location.href.includes('?') ? '' : '?'),

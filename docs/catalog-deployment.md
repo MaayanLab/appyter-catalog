@@ -16,8 +16,9 @@ The catalog is deployed on Kubernetes in two parts:
   - `appyters-registry`: serves `/appyters.json`. It discovers appyters by their Service label `appyters.maayanlab.cloud/appyter` in every namespace, or in `registry.namespaces`, and lists only appyters with a ready pod.
   - `appyters-orchestrator`: queues the executions the appyters submit and runs each one as a Kubernetes Job in the platform's namespace, using the appyter's own image.
   - `appyters-postgres` and `appyters-postgrest`: user state such as saved notebooks and uploads, served at `/postgrest`.
+  - Optional `appyters-keycloak`: user accounts, served at `/auth`. It stores its data in the same Postgres database (schema `keycloak`), so a database dump or restore includes the accounts.
   - Optional `/storage/` routing for links to stored files:
-    - `storageProxy` proxies it to external S3 storage, such as Ceph RGW.
+    - `storageProxy` routes it to external S3 storage, such as Ceph RGW: `/storage/<Appyter>/...` (files hosted for the appyters) and `/storage/appyters/...` (uploads, in the appyters' storage) can map to different buckets.
     - `s3` runs a bundled S3 server, for development only.
 - **The appyters** ([charts/appyter](../charts/appyter)): one Helm release each, in any namespace.
   - Each appyter is served at `/<name>/` and registers itself with the catalog when it starts.
@@ -30,9 +31,9 @@ Each appyter image is the appyter's own `Dockerfile`, with [compose/catalog.Dock
 
 ### Requirements
 
-- An ingress controller. Traefik is assumed: `/postgrest` and `storageProxy.addPrefix` use Traefik middlewares. Set `ingress.traefik: false` to use another controller, which then has to strip `/postgrest` itself.
+- An ingress controller. Traefik is assumed: `/postgrest` and `storageProxy` use Traefik middlewares to rewrite paths. Set `ingress.traefik: false` to use another controller, which then has to strip `/postgrest` itself (`storageProxy` requires Traefik).
 - **FUSE for executions:** Jobs mount storage with FUSE by default, so they run privileged with `/dev/fuse` from the host. Set `execution.fuse: false` in the appyter values to copy files in and out instead.
-- **ExternalName services for `storageProxy`:** Traefik must allow them (`providers.kubernetesIngress.allowExternalNameServices=true`).
+- **ExternalName services for `storageProxy.mode: proxy`:** Traefik must allow them (`providers.kubernetesIngress.allowExternalNameServices=true`). The default, `mode: redirect`, needs nothing.
 - `helm`, `kubectl` and `docker`, plus push access to the image registry.
 
 ## Configuration
@@ -52,10 +53,32 @@ Executions store their output at `APPYTER_DATA_DIR`, an fsspec URI that includes
 
 ```bash
 kubectl create secret generic -n appyters appyters-data-dir \
-  --from-literal=APPYTER_DATA_DIR='s3://storage/appyters/#?key=...&secret=...&client_kwargs.endpoint_url=https://...'
+  --from-literal=APPYTER_DATA_DIR='s3://appyters-data/#?key=...&secret=...&client_kwargs.endpoint_url=https://...'
 ```
 
 Each execution receives this URI through its own Secret, which is deleted along with the Job. It never appears in a Job spec.
+
+### Accounts
+
+With `keycloak.enabled`, Keycloak runs at `https://<host>/auth`. Three settings must agree with its realm:
+- `catalog.config.keycloak`: the realm and client the catalog signs in with. Appyter pages always use `<their origin>/auth`.
+- `postgrest.jwtSecret`: the realm's published signing keys (its JWKS), from `/auth/realms/<realm>/protocol/openid-connect/certs`. Use the key set as published; PostgREST matches tokens to keys by `kid`, which a bare key lacks.
+- `postgrest.roleClaimKey`: where tokens carry the database role, as a JSON path (PostgREST 16+), e.g. `$.resource_access["appyter-catalog"].roles[0]`.
+
+The realm's client must also allow the catalog's host in its valid redirect URIs (`https://<host>/*`) and web origins (`https://<host>`).
+
+### Restoring a database
+
+To move users, notebooks, uploads and accounts from a previous deployment, restore a dump of its database:
+
+```bash
+# on the previous deployment (read-only)
+pg_dump -U appyters -Fc appyters > appyters.dump
+# replaces the platform's database, then applies migrations newer than the dump
+deploy/appyters.sh db-restore appyters.dump --yes
+```
+
+The dump is uploaded to the Postgres pod in checksummed pieces and restored there, so long transfers don't depend on one `kubectl exec` stream. Keycloak migrates restored account data from older Keycloak versions on its next start.
 
 ## Deploying
 
