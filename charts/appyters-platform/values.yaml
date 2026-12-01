@@ -96,6 +96,20 @@ orchestrator:
   timeout: ""
   resources: {}
 
+# proxy /<bucket>/ to external s3 storage (path-style, e.g. a ceph rgw), so that /storage/appyters/<file>
+#  links (uploaded files in the catalog) resolve to <scheme>://<host>[<addPrefix>]/storage/appyters/<file>.
+#  traefik must allow ExternalName services (providers.kubernetesIngress.allowExternalNameServices=true)
+storageProxy:
+  enabled: false
+  # the s3 endpoint's host (e.g. rgw.example.org or rook-ceph-rgw-store.rook-ceph.svc.cluster.local)
+  host: ""
+  port: 443
+  scheme: https
+  # the path the catalog links to, the bucket executions store data in (see the appyters' dataDir)
+  bucket: storage
+  # a path prefix the storage expects in front of /<bucket>/ (e.g. /appyter)
+  addPrefix: ""
+
 # bundled s3-compatible storage (RustFS) for development, served at /storage,
 #  production deployments should point the appyters' dataDir at their own s3 storage instead
 s3:

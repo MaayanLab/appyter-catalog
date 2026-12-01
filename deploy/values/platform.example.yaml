@@ -1,0 +1,29 @@
+# Values the platform is deployed with (deploy/appyters.sh platform-deploy, make platform-deploy),
+#  copy to deploy/values/platform.yaml & adjust; see charts/appyters-platform/values.yaml for all values.
+host: appyters.example.org
+tls:
+  enabled: true
+  # secretName: appyters-tls
+ingress:
+  annotations: {}
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+
+catalog:
+  config:
+    docker_org: maayanlab
+    # ga_id: G-XXXXXXX
+
+orchestrator:
+  # concurrent executions overall & of any one appyter
+  jobs: 8
+  jobsPerImage: 2
+  # seconds before an execution is cancelled
+  timeout: 86400
+
+# /storage/... links to files in the appyters' s3 storage
+storageProxy:
+  enabled: true
+  host: s3.example.org
+  port: 443
+  scheme: https
+  bucket: storage

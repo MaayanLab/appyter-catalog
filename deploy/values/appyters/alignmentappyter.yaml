@@ -1,0 +1,5 @@
+# sequence alignment needs ~8GB of memory
+execution:
+  resources:
+    requests:
+      memory: 8Gi

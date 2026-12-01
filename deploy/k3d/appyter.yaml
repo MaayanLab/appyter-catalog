@@ -1,0 +1,5 @@
+# appyter values for the local k3d cluster (deploy/k3d/dev.sh), the platform is in the appyters namespace
+host: appyters.localhost
+execution:
+  orchestrator: http://appyters-orchestrator.appyters.svc:5000
+postgrestUrl: http://appyters-postgrest.appyters.svc:3000

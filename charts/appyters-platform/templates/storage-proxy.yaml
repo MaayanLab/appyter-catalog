@@ -1,0 +1,58 @@
+{{- with .Values.storageProxy }}
+{{- if .enabled }}
+{{- if $.Values.s3.enabled }}
+{{- fail "storageProxy and s3 both serve /<bucket>/, enable only one" }}
+{{- end }}
+{{- if not $.Values.ingress.traefik }}
+{{- fail "storageProxy requires traefik (ingress.traefik)" }}
+{{- end }}
+# /<bucket>/ (e.g. links to uploaded files) is proxied to the external s3 storage
+apiVersion: v1
+kind: Service
+metadata:
+  name: appyters-storage
+  labels:
+    {{- include "platform.labels" $ | nindent 4 }}
+  annotations:
+    traefik.ingress.kubernetes.io/service.serversscheme: {{ .scheme | quote }}
+    # the storage expects its own host
+    traefik.ingress.kubernetes.io/service.passhostheader: "false"
+spec:
+  type: ExternalName
+  externalName: {{ required "storageProxy.host is required" .host | quote }}
+  ports:
+  - name: s3
+    port: {{ .port }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: appyters-storage
+  labels:
+    {{- include "platform.labels" $ | nindent 4 }}
+  annotations:
+    {{- with $.Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if .addPrefix }}
+    traefik.ingress.kubernetes.io/router.middlewares: {{ printf "%s-appyters-storage-addprefix@kubernetescrd" $.Release.Namespace }}
+    {{- end }}
+spec:
+  {{- $paths := list
+    (dict "path" (printf "/%s/" .bucket) "pathType" "Prefix" "backend" (dict "service" (dict "name" "appyters-storage" "port" (dict "name" "s3"))))
+  }}
+  {{- include "platform.ingressSpec" (dict "root" $ "paths" $paths) | nindent 2 }}
+{{- if .addPrefix }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: appyters-storage-addprefix
+  labels:
+    {{- include "platform.labels" $ | nindent 4 }}
+spec:
+  addPrefix:
+    prefix: {{ .addPrefix | quote }}
+{{- end }}
+{{- end }}
+{{- end }}

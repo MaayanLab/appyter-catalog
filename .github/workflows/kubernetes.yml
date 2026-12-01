@@ -1,0 +1,52 @@
+name: Kubernetes deployment
+on:
+  pull_request:
+    paths:
+    - 'charts/**'
+    - 'deploy/**'
+    - 'appyters/*/appyter.json'
+    - '.github/workflows/kubernetes.yml'
+  push:
+    branches: [main]
+    paths:
+    - 'charts/**'
+    - 'deploy/**'
+    - 'appyters/*/appyter.json'
+    - '.github/workflows/kubernetes.yml'
+jobs:
+  charts:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: azure/setup-helm@v4
+    - name: Lint charts
+      run: |
+        helm lint charts/appyters-platform -f deploy/values/platform.example.yaml
+        helm lint charts/appyters-platform -f deploy/k3d/platform.yaml
+        helm lint charts/appyter -f deploy/values/appyter.example.yaml --set name=example --set image.tag=0.0.0
+    - name: Render every appyter
+      # resource names derive from appyter names, they must be valid & unique
+      run: |
+        for f in appyters/*/appyter.json; do
+          name="$(jq -r .name "$f")"; version="$(jq -r .version "$f")"
+          values=(-f deploy/values/appyter.example.yaml)
+          [ -f "deploy/values/appyters/${name}.yaml" ] && values+=(-f "deploy/values/appyters/${name}.yaml")
+          helm template release charts/appyter "${values[@]}" --set name="${name}" --set-string image.tag="${version}" \
+            --show-only templates/service.yaml | yq '.metadata.name'
+        done > names.txt
+        dupes="$(sort names.txt | uniq -d)"; long="$(awk 'length > 63' names.txt)"
+        [ -z "${dupes}${long}" ] || { echo "invalid appyter resource names: ${dupes} ${long}"; exit 1; }
+    - name: Lint scripts
+      run: shellcheck -x deploy/appyters.sh deploy/k3d/dev.sh
+  registry:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.13'
+    - name: Test appyters-registry
+      working-directory: deploy/registry
+      run: |
+        pip install -r requirements.txt pytest
+        python -m pytest -q

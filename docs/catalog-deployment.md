@@ -1,55 +1,129 @@
 # Appyter Catalog Deployment Guide
 
 ## Who is this for?
-This is meant for deploying the whole catalog (all appyters), not for any single appyter.
+This is meant for deploying the whole catalog, not for any single appyter.
 
 For deploying or creating a single appyter,
 - If the appyter is in the catalog you can use the [Run Locally](https://appyters.maayanlab.cloud/#/running-appyters/) instructions.
 - Otherwise, see the appyter repo [appyter](https://github.com/maayanLab/appyter/) for more information.
 
-## Quick Start
+## Overview
 
-Currently, because this application deals with several independent appyters, we construct Dockerfiles independently for each and facilitate deployment with docker-compose.yml. In the future this can be extended to automatically generating a kubernetes deployment or simply using docker-in-docker, but for now a simple Makefile will do the trick of hosting the docker-compose on a single system.
+The catalog is deployed on Kubernetes in two parts:
+
+- **The platform** ([charts/appyters-platform](../charts/appyters-platform)), deployed once:
+  - `appyters-catalog`: the catalog UI. It loads the list of appyters (`/appyters.json`) and the site configuration (`/config.json`, from `catalog.config`) at runtime, so it doesn't need to be rebuilt when appyters change.
+  - `appyters-registry`: serves `/appyters.json`. It discovers appyters by their Service label `appyters.maayanlab.cloud/appyter` in every namespace, or in `registry.namespaces`, and lists only appyters with a ready pod.
+  - `appyters-orchestrator`: queues the executions the appyters submit and runs each one as a Kubernetes Job in the platform's namespace, using the appyter's own image.
+  - `appyters-postgres` and `appyters-postgrest`: user state such as saved notebooks and uploads, served at `/postgrest`.
+  - Optional `/storage/` routing for links to stored files:
+    - `storageProxy` proxies it to external S3 storage, such as Ceph RGW.
+    - `s3` runs a bundled S3 server, for development only.
+- **The appyters** ([charts/appyter](../charts/appyter)): one Helm release each, in any namespace.
+  - Each appyter is served at `/<name>/` and registers itself with the catalog when it starts.
+  - New appyters can be deployed or removed independently, and the catalog picks up the change within `registry.interval` seconds.
+
+Each appyter image is the appyter's own `Dockerfile`, with [compose/catalog.Dockerfile](../compose/catalog.Dockerfile) built on top. That layer adds:
+- the catalog's template overrides ([deploy/override](../deploy/override));
+- the catalog integration;
+- the image's catalog metadata (`static/appyter-catalog.json`), which the registry reads.
+
+### Requirements
+
+- An ingress controller. Traefik is assumed: `/postgrest` and `storageProxy.addPrefix` use Traefik middlewares. Set `ingress.traefik: false` to use another controller, which then has to strip `/postgrest` itself.
+- **FUSE for executions:** Jobs mount storage with FUSE by default, so they run privileged with `/dev/fuse` from the host. Set `execution.fuse: false` in the appyter values to copy files in and out instead.
+- **ExternalName services for `storageProxy`:** Traefik must allow them (`providers.kubernetesIngress.allowExternalNameServices=true`).
+- `helm`, `kubectl` and `docker`, plus push access to the image registry.
+
+## Configuration
+
+Copy the example values and adjust them. Both files are gitignored, but hold no secrets.
 
 ```bash
-# Download the catalog locally
-git clone git@github.com:MaayanLab/appyter-catalog.git
-
-# Build+run everything
-make deploy
-
-# Build+run specific components
-make appyters/example/.deploy app/.deploy
-
-# Publish specific component
-make appyters/example/.publish
+cp deploy/values/platform.example.yaml deploy/values/platform.yaml
+cp deploy/values/appyter.example.yaml deploy/values/appyter.yaml
 ```
 
-## System Details
+- `deploy/values/platform.yaml`: host, TLS, orchestrator concurrency, and `storageProxy`. See [values.yaml](../charts/appyters-platform/values.yaml) for all options.
+- `deploy/values/appyter.yaml`: values shared by every appyter, such as host, TLS, the platform's in-cluster URLs, and the storage secret. See [values.yaml](../charts/appyter/values.yaml) for all options.
+- `deploy/values/appyters/<name>.yaml`: committed overrides for a single appyter, such as larger execution resources.
 
-The appter-catalog does several things to permit integration of several independent appyters with their own dependencies while permitting various modifications performed at the entire application level.
+Executions store their output at `APPYTER_DATA_DIR`, an fsspec URI that includes credentials. Keep it in a secret in every namespace that appyters are deployed to:
 
-1. Submit pull request with new appyter added to `appyters` directory.
-2. `.github/workflows/validate_merge.yml` instructs github to execute `validate/validate_merge.py`
-3. `validate/validate_merge.py` executes, validating the structure of the directory including
-    1. Asserting that `appyter.json` is formatted according to the `schema/appyter-validator.json` json-schema validator
-    2. Asserting that other relevant files are present
-    3. Builds the appyter's own `Dockerfile`, then the catalog image on top of it (`compose/catalog.Dockerfile`) the same way it is done in production, and runs the appyter's default example end to end (`nbconstruct` + `nbexecute`)
-4. PR is accepted if and only if the validation and manual review is passed
-5. `Makefile` can be used to facilitate the remaining steps
-6. Each appyter provides its own `Dockerfile` (created with `cookiecutter gh:maayanlab/server-templates --directory docker-base`), producing a standalone image of the appyter (`appyter-<name>:<version>-base`)
-    1. The catalog image (`appyter-<name>:<version>`) is built on top of it with `compose/catalog.Dockerfile`, adding `compose/catalog_helper.py` and the files in `deploy/override`, which are merged with the appyter's own templates at runtime by `appyter-catalog-helper entrypoint`
-7. Run `compose/build_appyters.py` to build a unified `appyters.json` file, containing information about each appyter for the `app`
-8. Run `cd app && npm i && npm run build` to build the `app` (written in nodejs) with the most recently rendered `appyters.json`
-9. Run `compose/build_compose.py` to build a application wide `docker-compose.yml` which includes a unified proxy for serving all apps on one endpoint
-10. Run `docker-compose build` to build all Dockerfiles for the `appyters` and the `app`
-    1. Variables in `.env` are automatically loaded by `docker-compose`
-    2. Each appyter pins its own `appyter` version in its `requirements.txt`; the `appyter-<name>-base` services (in the `base` profile, never started) build the appyter's own image which the catalog image is built from
-    3. A `postgres` database is used through `postgrest` for `app` state.
-        1. `postgres/migrations` contains the `postgres` schema of that database, which are applied at database initialization in `postgres/Dockerfile`
-11. Run `docker-compose up -d` to start all docker containers in the application.
-    1. Variables in `.env` are automatically loaded by `docker-compose`
-    2. `maayanlab/proxy` is used to proxy different paths to the respective containers and set up `https` with `letsencrypt`
-    3. `postgrest` exposes `postgres` tables, views, and functions on the `api` schema with the `guest` role over HTTP at `/postgrest`
-    4. `app` facilitates showing all `appyters` and navigating users to the mount location of the actual `appyter` container.
-    5. `data/<container_name>` contains all application data split up by container mounted from the host.
+```bash
+kubectl create secret generic -n appyters appyters-data-dir \
+  --from-literal=APPYTER_DATA_DIR='s3://storage/appyters/#?key=...&secret=...&client_kwargs.endpoint_url=https://...'
+```
+
+Each execution receives this URI through its own Secret, which is deleted along with the Job. It never appears in a Job spec.
+
+## Deploying
+
+```bash
+# The platform: build, push & install/upgrade it
+make platform-publish platform-deploy
+
+# Every appyter: build, push & install/upgrade whatever changed
+make k8s-deploy
+
+# A single appyter
+make appyters/Enrichr_Consensus_Terms/.k8s-deploy
+```
+
+The steps can also be run individually with [deploy/appyters.sh](../deploy/appyters.sh) (`build`, `push`, `deploy`, `platform-build`, `platform-push`, `platform-deploy`).
+
+### Environment variables
+
+- `DOCKER_REGISTRY` (default `maayanlab`): where images are pushed and pulled from.
+- `NAMESPACE`: the namespace appyters are deployed to.
+- `PLATFORM_NAMESPACE`: the platform's namespace. Both default to `appyters`.
+- `HELM_ARGS`: extra arguments for every Helm call, for example `HELM_ARGS="--kube-context prod"`.
+
+### Image names and tags
+
+- Appyter images are named `$DOCKER_REGISTRY/appyter-<lowercase name>:<version>`, using the `version` in the appyter's `appyter.json`. Bump the version to release an appyter.
+- Platform images are named `$DOCKER_REGISTRY/appyters-<component>:<VERSION>`.
+
+### Deploying an appyter from another namespace or repository
+
+The appyter chart only needs the appyter's image, built with the catalog layer:
+
+```bash
+helm upgrade --install appyter-my-appyter charts/appyter -n my-team --create-namespace \
+  -f deploy/values/appyter.yaml \
+  --set name=My_Appyter --set image.repository=myorg/appyter-my_appyter --set image.tag=0.1.0
+```
+
+## Local development (k3d)
+
+[deploy/k3d/dev.sh](../deploy/k3d/dev.sh) runs the same build and deploy steps against a local [k3d](https://k3d.io) cluster. Images are imported into the cluster instead of pushed.
+
+```bash
+deploy/k3d/dev.sh up                                  # cluster on :80, with traefik
+deploy/k3d/dev.sh platform                            # the platform, with the bundled s3
+deploy/k3d/dev.sh appyter Enrichr_Consensus_Terms     # an appyter
+deploy/k3d/dev.sh appyter example team-x              # an appyter in another namespace
+# => http://appyters.localhost/
+```
+
+Set `APPYTER_SRC=/path/to/appyter` to install a local checkout of the appyter library into the images, for developing appyter itself.
+
+## Contributions and validation
+
+1. A pull request adds or changes an appyter in `appyters/`.
+2. [validate_merge.yml](../.github/workflows/validate_merge.yml) runs [validate/validate_merge.py](../validate/validate_merge.py), which:
+    1. validates `appyter.json` against [schema/appyter-validator.json](../schema/appyter-validator.json) and checks that the other required files are present;
+    2. builds the appyter's image the same way as for deployment;
+    3. runs the appyter's default example end to end.
+3. [kubernetes.yml](../.github/workflows/kubernetes.yml) lints the charts and renders the appyter chart for every appyter.
+4. A pull request is merged once validation and a manual review pass. The changed appyters are then deployed with `make k8s-deploy`.
+
+## Docker Compose (legacy)
+
+The previous single-host deployment is still available. [compose/build_compose.py](../compose/build_compose.py) generates a `docker-compose.yml` with a Traefik proxy, postgres/postgrest, an orchestrator that runs executions with Docker, and every appyter. Configuration comes from `.env` (see `.env.example`). Appyter images are built by `deploy/appyters.sh`, which takes `DOCKER_REGISTRY` from the environment rather than from `.env`. If yours isn't `maayanlab`, export it too.
+
+```bash
+make deploy                                      # build & run everything
+make appyters/example/.deploy app/.deploy        # build & run specific components
+make appyters/example/.publish                   # push a specific appyter's image
+```

@@ -1,0 +1,4 @@
+# platform values for the local k3d cluster (deploy/k3d/dev.sh)
+host: appyters.localhost
+s3:
+  enabled: true

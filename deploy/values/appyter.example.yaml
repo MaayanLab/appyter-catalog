@@ -1,0 +1,27 @@
+# Values every appyter is deployed with (deploy/appyters.sh deploy, make appyters/<dir>/.k8s-deploy),
+#  copy to deploy/values/appyter.yaml & adjust; see charts/appyter/values.yaml for all values.
+#  Per-appyter overrides go in deploy/values/appyters/<name>.yaml
+host: appyters.example.org
+tls:
+  enabled: true
+  # secretName: appyters-tls
+ingress:
+  annotations: {}
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+
+# the platform's services (deployed in the `appyters` namespace)
+execution:
+  orchestrator: http://appyters-orchestrator.appyters.svc:5000
+postgrestUrl: http://appyters-postgrest.appyters.svc:3000
+
+# where executions store their output, an fsspec uri with credentials kept in a secret
+#  which must exist in each namespace appyters are deployed in:
+#  kubectl create secret generic -n appyters appyters-data-dir \
+#    --from-literal=APPYTER_DATA_DIR='s3://storage/appyters/#?key=...&secret=...&client_kwargs.endpoint_url=https://...'
+dataDir:
+  existingSecret: appyters-data-dir
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 256Mi

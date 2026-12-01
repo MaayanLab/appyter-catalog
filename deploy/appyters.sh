@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Build, publish & deploy the appyters catalog on kubernetes (see docs/catalog-deployment.md)
+#
+#  deploy/appyters.sh build <appyter>             build an appyter's image (its own Dockerfile + compose/catalog.Dockerfile)
+#  deploy/appyters.sh push <appyter>              push it to $DOCKER_REGISTRY
+#  deploy/appyters.sh deploy <appyter>            helm upgrade --install it (charts/appyter)
+#  deploy/appyters.sh image <appyter>             print its image name
+#  deploy/appyters.sh platform-build              build the platform images (catalog ui, registry, orchestrator, postgres, postgrest, s3)
+#  deploy/appyters.sh platform-push               push them to $DOCKER_REGISTRY
+#  deploy/appyters.sh platform-deploy             helm upgrade --install the platform (charts/appyters-platform)
+#
+# <appyter> is its directory (appyters/<dir>) or its appyter.json name.
+#
+# Environment:
+#  DOCKER_REGISTRY      image registry/organization (default: maayanlab)
+#  NAMESPACE            namespace appyters are deployed to (default: appyters)
+#  PLATFORM_NAMESPACE   namespace the platform is deployed to (default: appyters)
+#  APPYTER_VALUES       values for every appyter (default: deploy/values/appyter.yaml),
+#                        deploy/values/appyters/<name>.yaml is added for a specific appyter if it exists
+#  PLATFORM_VALUES      values for the platform (default: deploy/values/platform.yaml)
+#  HELM_ARGS            additional helm arguments (e.g. "--kube-context prod")
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+DOCKER_REGISTRY="${DOCKER_REGISTRY:-maayanlab}"
+NAMESPACE="${NAMESPACE:-appyters}"
+PLATFORM_NAMESPACE="${PLATFORM_NAMESPACE:-appyters}"
+APPYTER_VALUES="${APPYTER_VALUES:-deploy/values/appyter.yaml}"
+PLATFORM_VALUES="${PLATFORM_VALUES:-deploy/values/platform.yaml}"
+PLATFORM_VERSION="$(tr -d '[:space:]' < VERSION)"
+PLATFORM_IMAGES=(catalog registry orchestrator postgres postgrest s3)
+PYTHON="${PYTHON:-python3}"
+read -r -a HELM_ARGS <<< "${HELM_ARGS:-}"
+
+json_field() {
+  "${PYTHON}" -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1" "$2"
+}
+
+# appyters/<dir> or the appyter's name => appyters/<dir>
+appyter_dir() {
+  local appyter="${1%/}" f
+  if [ -f "${appyter}/appyter.json" ]; then echo "${appyter}"; return 0; fi
+  if [ -f "appyters/${appyter}/appyter.json" ]; then echo "appyters/${appyter}"; return 0; fi
+  for f in appyters/*/appyter.json; do
+    if [ "$(json_field "$f" name)" = "${appyter}" ]; then dirname "$f"; return 0; fi
+  done
+  echo "appyter ${appyter} not found" >&2; return 1
+}
+
+appyter_name() { json_field "$1/appyter.json" name; }
+appyter_version() { json_field "$1/appyter.json" version; }
+appyter_repository() { echo "${DOCKER_REGISTRY}/appyter-$(appyter_name "$1" | tr '[:upper:]' '[:lower:]')"; }
+appyter_image() { echo "$(appyter_repository "$1"):$(appyter_version "$1")"; }
+
+# helm release names are limited to 53 characters
+release_name() {
+  echo "appyter-$(echo "$1" | tr '[:upper:]_.' '[:lower:]--')" | cut -c1-53 | sed 's/-*$//'
+}
+
+require_values() {
+  [ -f "$1" ] || { echo "$1 not found, create it from $2" >&2; exit 1; }
+}
+
+cmd_image() {
+  appyter_image "$(appyter_dir "$1")"
+}
+
+cmd_build() {
+  local dir image created updated
+  dir="$(appyter_dir "$1")"
+  image="$(appyter_image "${dir}")"
+  read -r created updated < <(cd compose && "${PYTHON}" -c 'import sys; from git_timestamps import git_timestamps; t = git_timestamps(sys.argv[1]); print(t["creation_timestamp"] or "-", t["update_timestamp"] or "-")' "../${dir}")
+  docker build -t "${image}-base" "${dir}"
+  docker build -f compose/catalog.Dockerfile \
+    --build-arg BASE="${image}-base" \
+    --build-arg CATALOG_CREATION_TIMESTAMP="${created#-}" \
+    --build-arg CATALOG_UPDATE_TIMESTAMP="${updated#-}" \
+    -t "${image}" .
+}
+
+cmd_push() {
+  docker push "$(appyter_image "$(appyter_dir "$1")")"
+}
+
+cmd_deploy() {
+  local dir name values=()
+  dir="$(appyter_dir "$1")"
+  name="$(appyter_name "${dir}")"
+  require_values "${APPYTER_VALUES}" deploy/values/appyter.example.yaml
+  values+=(-f "${APPYTER_VALUES}")
+  [ -f "deploy/values/appyters/${name}.yaml" ] && values+=(-f "deploy/values/appyters/${name}.yaml")
+  helm upgrade --install "$(release_name "${name}")" charts/appyter \
+    --namespace "${NAMESPACE}" --create-namespace \
+    "${values[@]}" \
+    --set name="${name}" \
+    --set image.repository="$(appyter_repository "${dir}")" \
+    --set-string image.tag="$(appyter_version "${dir}")" \
+    --wait --timeout 15m \
+    "${HELM_ARGS[@]}" "${@:2}"
+}
+
+platform_image() { echo "${DOCKER_REGISTRY}/appyters-$1:${PLATFORM_VERSION}"; }
+
+cmd_platform-build() {
+  local component
+  (cd app && npm ci --no-audit --no-fund && npm run build)
+  for component in "${PLATFORM_IMAGES[@]}"; do
+    case "${component}" in
+      catalog) docker build -t "$(platform_image catalog)" app ;;
+      *) docker build -t "$(platform_image "${component}")" "deploy/${component}" ;;
+    esac
+  done
+}
+
+cmd_platform-push() {
+  local component
+  for component in "${PLATFORM_IMAGES[@]}"; do
+    docker push "$(platform_image "${component}")"
+  done
+}
+
+cmd_platform-deploy() {
+  local component values=() images=()
+  require_values "${PLATFORM_VALUES}" deploy/values/platform.example.yaml
+  values+=(-f "${PLATFORM_VALUES}")
+  for component in "${PLATFORM_IMAGES[@]}"; do
+    images+=(--set "${component}.image.repository=${DOCKER_REGISTRY}/appyters-${component}")
+    images+=(--set-string "${component}.image.tag=${PLATFORM_VERSION}")
+  done
+  helm upgrade --install appyters charts/appyters-platform \
+    --namespace "${PLATFORM_NAMESPACE}" --create-namespace \
+    "${values[@]}" \
+    "${images[@]}" \
+    --wait --timeout 10m \
+    "${HELM_ARGS[@]}" "$@"
+}
+
+# allow sourcing for the helpers (deploy/k3d/dev.sh)
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  cmd="${1:-}"; shift || true
+  case "${cmd}" in
+    build|push|deploy|image)
+      [ $# -ge 1 ] || { echo "usage: $0 ${cmd} <appyter>" >&2; exit 1; }
+      "cmd_${cmd}" "$@" ;;
+    platform-build|platform-push|platform-deploy) "cmd_${cmd}" "$@" ;;
+    *) sed -n '2,22p' "$0"; exit 1 ;;
+  esac
+fi
