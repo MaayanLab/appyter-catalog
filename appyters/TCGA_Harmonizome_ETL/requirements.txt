@@ -1,4 +1,4 @@
-appyter[production] @ git+https://github.com/MaayanLab/appyter@94b00b85453bcb9a15dff38519936ef23eef8d23
+appyter[production] @ git+https://github.com/MaayanLab/appyter@34c49a3389ab54a0bd1fdde7accf57aff6af3e6c
 harmonizome-helper @ git+https://github.com/MaayanLab/ETL-appyter-utilities@c420a731210abba4f8e4f0dc8d8ddb022eae225b
 numpy
 pandas

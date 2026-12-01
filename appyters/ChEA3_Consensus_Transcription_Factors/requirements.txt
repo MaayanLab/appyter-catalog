@@ -1,4 +1,4 @@
-appyter[production] @ git+https://github.com/MaayanLab/appyter@94b00b85453bcb9a15dff38519936ef23eef8d23
+appyter[production] @ git+https://github.com/MaayanLab/appyter@34c49a3389ab54a0bd1fdde7accf57aff6af3e6c
 maayanlab-bioinformatics @ git+https://github.com/MaayanLab/maayanlab-bioinformatics@v0.10.0
 ipython
 jupyter
