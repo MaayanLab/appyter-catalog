@@ -1,4 +1,4 @@
-appyter[production] @ git+https://github.com/MaayanLab/appyter@667352c2b8787836d0e384edebdc20b40601df8e
+appyter[production] @ git+https://github.com/MaayanLab/appyter@94b00b85453bcb9a15dff38519936ef23eef8d23
 # python dependencies should be collected and kept in this file
 #  one line for each dependency. this file can be used to install
 #  dependencies with `pip install -r requirements.txt`

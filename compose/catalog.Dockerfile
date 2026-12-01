@@ -8,6 +8,11 @@ FROM ${BASE}
 ARG CATALOG_CREATION_TIMESTAMP=
 ARG CATALOG_UPDATE_TIMESTAMP=
 
+# fusermount needs /etc/mtab to unmount, which docker provides but kubernetes' container runtimes don't
+USER root
+RUN ln -sf /proc/self/mounts /etc/mtab
+USER ubuntu
+
 COPY --chmod=755 compose/catalog_helper.py /usr/local/bin/appyter-catalog-helper
 COPY --chown=ubuntu:ubuntu deploy/override/ ./override/
 RUN CATALOG_CREATION_TIMESTAMP="${CATALOG_CREATION_TIMESTAMP}" CATALOG_UPDATE_TIMESTAMP="${CATALOG_UPDATE_TIMESTAMP}" \

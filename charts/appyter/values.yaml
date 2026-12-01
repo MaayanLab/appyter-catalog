@@ -27,6 +27,10 @@ ingress:
   className: ""
   annotations: {}
 
+# The catalog's postgrest api as reachable from the appyter (e.g. http://appyters-postgrest.appyters.svc:3000),
+#  empty uses the public url (<publicUrl>/postgrest)
+postgrestUrl: ""
+
 # Register this appyter with the catalog (appyters-registry discovers labeled services in any namespace)
 register: true
 
@@ -37,7 +41,16 @@ dataDir:
   existingSecret: ""
   key: APPYTER_DATA_DIR
 
-# How notebooks are executed (APPYTER_EXECUTOR), empty uses the appyter's default (in the appyter's pod)
+# How notebooks are executed
+execution:
+  # the appyters-platform orchestrator (e.g. http://appyters-orchestrator.appyters.svc:5000) which runs
+  #  executions as kubernetes jobs (in its namespace), empty runs executions in the appyter's own pod
+  orchestrator: ""
+  # resources of each execution's job (requests/limits)
+  resources: {}
+  # mount storage with fuse, which requires privileged jobs, otherwise files are copied in & out
+  fuse: true
+# A complete executor uri (APPYTER_EXECUTOR) taking precedence over `execution`
 executor: ""
 
 # Additional environment variables for the appyter

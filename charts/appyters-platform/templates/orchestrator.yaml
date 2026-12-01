@@ -1,0 +1,112 @@
+{{- if .Values.orchestrator.enabled }}
+{{- $c := dict "root" $ "component" "appyters-orchestrator" -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: appyters-orchestrator
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+---
+# executions run as jobs in this namespace, each with a secret holding its storage uri
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: appyters-orchestrator
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+rules:
+- apiGroups: ["batch"]
+  resources: ["jobs", "jobs/status"]
+  verbs: ["get", "list", "watch", "create", "delete"]
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: appyters-orchestrator
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: appyters-orchestrator
+subjects:
+- kind: ServiceAccount
+  name: appyters-orchestrator
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: appyters-orchestrator
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+    {{- include "platform.selectorLabels" $c | nindent 4 }}
+spec:
+  # the queue is kept in memory
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "platform.selectorLabels" $c | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "platform.selectorLabels" $c | nindent 8 }}
+    spec:
+      serviceAccountName: appyters-orchestrator
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+      containers:
+      - name: appyters-orchestrator
+        image: {{ include "platform.image" (dict "root" $ "image" .Values.orchestrator.image) }}
+        imagePullPolicy: {{ .Values.orchestrator.image.pullPolicy }}
+        env:
+        - name: APPYTER_JOBS
+          value: {{ .Values.orchestrator.jobs | quote }}
+        - name: APPYTER_JOBS_PER_IMAGE
+          value: {{ .Values.orchestrator.jobsPerImage | quote }}
+        {{- with .Values.orchestrator.timeout }}
+        - name: APPYTER_TIMEOUT
+          value: {{ . | quote }}
+        {{- end }}
+        ports:
+        - name: http
+          containerPort: 5000
+        readinessProbe:
+          tcpSocket:
+            port: http
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+        {{- with .Values.orchestrator.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: appyters-orchestrator
+  labels:
+    {{- include "platform.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "platform.selectorLabels" $c | nindent 4 }}
+  ports:
+  - name: http
+    port: 5000
+    targetPort: http
+{{- end }}

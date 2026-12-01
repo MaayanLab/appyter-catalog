@@ -80,6 +80,22 @@ postgrest:
   roleClaimKey: ""
   resources: {}
 
+# queues executions submitted by appyters and runs them as kubernetes jobs (in this namespace),
+#  appyters use it with `execution.orchestrator` (see the appyter chart)
+orchestrator:
+  enabled: true
+  image:
+    repository: maayanlab/appyters-orchestrator
+    tag: ""
+    pullPolicy: IfNotPresent
+  # concurrent executions overall
+  jobs: 4
+  # concurrent executions of any one appyter
+  jobsPerImage: 2
+  # seconds before an execution is cancelled (empty for no limit)
+  timeout: ""
+  resources: {}
+
 # bundled s3-compatible storage (RustFS) for development, served at /storage,
 #  production deployments should point the appyters' dataDir at their own s3 storage instead
 s3:

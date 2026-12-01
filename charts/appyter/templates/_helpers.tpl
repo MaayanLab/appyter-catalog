@@ -9,7 +9,7 @@
 
 {{- define "appyter.image" -}}
 {{- $repository := .Values.image.repository | default (printf "maayanlab/appyter-%s" (include "appyter.name" . | lower)) -}}
-{{- printf "%s:%s" $repository (required "image.tag is required (the appyter's version)" .Values.image.tag) -}}
+{{- printf "%s:%s" $repository (required "image.tag is required (the appyter's version)" .Values.image.tag | toString) -}}
 {{- end -}}
 
 {{- define "appyter.prefix" -}}
@@ -38,4 +38,31 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- define "appyter.selectorLabels" -}}
 app.kubernetes.io/name: appyter
 app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
+{{/* executions report progress to the appyter directly through its service */}}
+{{- define "appyter.internalUrl" -}}
+{{- printf "http://%s.%s.svc:5000" (include "appyter.fullname" .) .Release.Namespace -}}
+{{- end -}}
+
+{{/* APPYTER_EXECUTOR: submit to the orchestrator which runs executions as kubernetes jobs with this image */}}
+{{- define "appyter.executor" -}}
+{{- if .Values.executor -}}
+{{- .Values.executor -}}
+{{- else if .Values.execution.orchestrator -}}
+{{- $opts := list -}}
+{{- if not .Values.execution.fuse -}}
+{{- $opts = append $opts "fuse=false" -}}
+{{- end -}}
+{{- range $kind, $values := .Values.execution.resources -}}
+{{- range $key, $value := $values -}}
+{{- $opts = append $opts (printf "resources.%s.%s=%v" $kind $key $value) -}}
+{{- end -}}
+{{- end -}}
+{{- $kube := printf "kube::%s" (include "appyter.image" .) -}}
+{{- if $opts -}}
+{{- $kube = printf "%s#?%s" $kube (join "&" $opts) -}}
+{{- end -}}
+{{- printf "dispatch::%s#?params.executor=%s" (trimSuffix "/" .Values.execution.orchestrator) (urlquery $kube) -}}
+{{- end -}}
 {{- end -}}

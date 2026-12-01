@@ -52,7 +52,13 @@ spec:
               name: {{ include "appyter.dataDirSecret" . }}
               key: {{ .Values.dataDir.key }}
         {{- end }}
-        {{- with .Values.executor }}
+        {{- with .Values.postgrestUrl }}
+        - name: APPYTER_POSTGREST_URL
+          value: {{ . | quote }}
+        {{- end }}
+        - name: APPYTER_INTERNAL_URL
+          value: {{ include "appyter.internalUrl" . | quote }}
+        {{- with include "appyter.executor" . }}
         - name: APPYTER_EXECUTOR
           value: {{ . | quote }}
         {{- end }}
