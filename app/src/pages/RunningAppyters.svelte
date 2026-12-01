@@ -7,7 +7,7 @@
   import RunningAppytersMd from './RunningAppyters.md'
 
   // constants
-  let { docker_org, library_version } = appytersJson
+  let { docker_org } = appytersJson
   let public_url = window.location.origin
   
   // derived values
@@ -23,7 +23,6 @@
   }
 
   let slug_validity
-  let library_version_validity
   let appyter_version_validity
   let docker_tag
   $: {
@@ -55,19 +54,10 @@
     } else {
       appyter_version_validity = undefined
     }
-    if ($hash.params.library_version) {
-      const m = /^(latest|\d+\.\d+\.\d+)$/.exec($hash.params.library_version)
-      if (m === null) {
-        library_version_validity = false
-      } else {
-        library_version_validity = true
-      }
-    } else {
-      library_version_validity = undefined
-    }
+    // appyter images are tagged with the appyter's version, each includes the appyter library it was released with
     let docker_version
     if (appyter_version_validity !== undefined) {
-      docker_version = `:${$hash.params.appyter_version}-${$hash.params.library_version || library_version}`
+      docker_version = `:${$hash.params.appyter_version}`
     } else {
       docker_version = `:latest`
     }
@@ -151,28 +141,6 @@
               <small id="appyterVersionHelp" class="form-text text-muted">The version of the appyter</small>
             {/if}
           </div>
-          <div class="form-group col-sm-6">
-            <label for="libraryVersion">Appyter Library Version</label>
-            <input
-              bind:value={$hash.params.library_version}
-              class:is-valid={library_version_validity === true}
-              class:has-warning={library_version_validity === false}
-              type="text"
-              class="form-control"
-              id="libraryVersion"
-              aria-describedby="libraryVersionHelp"
-              placeholder="Example: 0.0.1"
-            >
-            {#if library_version_validity === true}
-              <div class="valid-feedback">
-                Looks good!
-              </div>
-            {:else if library_version_validity === false}
-              <small id="libraryVersionHelp" class="form-text text-muted">All appyter library versions usually look something like 0.0.1</small>
-            {:else}
-              <small id="libraryVersionHelp" class="form-text text-muted">The version of the appyter library</small>
-            {/if}
-          </div>
           <div class="form-group col-sm-12">
             <label for="appyterId">Output ID</label>
             <input
@@ -239,7 +207,7 @@
                   </p>
                   <CodeSnippet
                     code={`
-                      docker run -p 5000:5000 --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined -it ${docker_tag} appyter fetch-and-serve ${public_url}/${$hash.params.slug}/${$hash.params.id}/
+                      docker run --platform=linux/amd64 -p 5000:5000 --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined -it ${docker_tag} appyter fetch-and-serve ${public_url}/${$hash.params.slug}/${$hash.params.id}/
                     `}
                   />
                 {:else}
@@ -249,7 +217,7 @@
                   </p>
                   <CodeSnippet
                     code={`
-                      docker run --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined -p 5000:5000 -it ${docker_tag} appyter serve
+                      docker run --platform=linux/amd64 --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined -p 5000:5000 -it ${docker_tag} appyter serve
                     `}
                   />
                 {/if}
@@ -265,7 +233,7 @@
                 <p>Executing the appyter as a web-form will allow you to serve the same type of application that we are serving but all execution happens in the docker image.</p>
                 <CodeSnippet
                   code={`
-                    docker run --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined -p 5000:5000 -it ${docker_tag}
+                    docker run --platform=linux/amd64 --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined -p 5000:5000 -it ${docker_tag}
                   `}
                 />
                 <p>The notebook should then be accessible in your web browser served from the container at <b>port 5000</b>.</p>
@@ -281,27 +249,27 @@
                 <CodeSnippet
                   code={`
                     # Inspect an appyter for its available fields
-                    docker run -i ${docker_tag} appyter nbinspect
+                    docker run --platform=linux/amd64 -i ${docker_tag} appyter nbinspect nbtemplate-json
                     
                     # Inspect construct an appyter using your own input data (input.json)
-                    docker run -v $(pwd):/app/data -i ${docker_tag} appyter nbconstruct -i data/input.json -o data/output.ipynb
+                    docker run --platform=linux/amd64 -v $(pwd):/home/ubuntu/app/data -i ${docker_tag} appyter nbconstruct -i data/input.json -o data/output.ipynb
                     
                     # Execute a constructed jupyter notebook on the CLI
                     # exit code 0 for success, 1 for failure
                     # NOTE: fuse is required for nbexecute
-                    docker run -v $(pwd):/app/data --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined -i ${docker_tag} appyter nbexecute data/output.ipynb
+                    docker run --platform=linux/amd64 -v $(pwd):/home/ubuntu/app/data --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined -i ${docker_tag} appyter nbexecute data/output.ipynb
                     
                     # Review the appyter CLI options
-                    docker run -it ${docker_tag} appyter --help
+                    docker run --platform=linux/amd64 -it ${docker_tag} appyter --help
                   `}
                 />
                 <p>
-                  Alternatively, you can spawn a bash terminal in the docker container and run the commands directly in the container allowing you to ommit the docker run part.
+                  Alternatively, you can spawn a bash terminal in the docker container and run the commands directly in the container allowing you to omit the <code>docker run</code> part.
                 </p>
                 <CodeSnippet
                   code={`
                     # NOTE: fuse is required for some operations
-                    docker run --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined -it ${docker_tag} /bin/bash
+                    docker run --platform=linux/amd64 --device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor:unconfined -it ${docker_tag} /bin/bash
                   `}
                 />
               {/if}

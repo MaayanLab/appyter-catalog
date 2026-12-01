@@ -2,7 +2,7 @@
 # Build, publish & deploy the appyters catalog on kubernetes (see docs/catalog-deployment.md)
 #
 #  deploy/appyters.sh build <appyter>             build an appyter's image (its own Dockerfile + compose/catalog.Dockerfile)
-#  deploy/appyters.sh push <appyter>              push it to $DOCKER_REGISTRY
+#  deploy/appyters.sh push <appyter>              push it to $DOCKER_REGISTRY (as <version> & latest)
 #  deploy/appyters.sh deploy <appyter>            helm upgrade --install it (charts/appyter)
 #  deploy/appyters.sh image <appyter>             print its image name
 #  deploy/appyters.sh platform-build              build the platform images (catalog ui, registry, orchestrator, postgres, postgrest, s3)
@@ -79,8 +79,13 @@ cmd_build() {
     -t "${image}" .
 }
 
+# pushes <version> & latest (the catalog's "running appyters" instructions use either)
 cmd_push() {
-  docker push "$(appyter_image "$(appyter_dir "$1")")"
+  local dir
+  dir="$(appyter_dir "$1")"
+  docker push "$(appyter_image "${dir}")"
+  docker tag "$(appyter_image "${dir}")" "$(appyter_repository "${dir}"):latest"
+  docker push "$(appyter_repository "${dir}"):latest"
 }
 
 cmd_deploy() {
