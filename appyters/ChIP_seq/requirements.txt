@@ -17,3 +17,6 @@ igv
 igv-jupyter
 seaborn
 MACS3
+# required by the appyter library (installed separately, last): without it igv-jupyter resolves to a
+#  release for jupyterlab 3 whose dependencies (y-py) cannot be built
+notebook>=7.4.3
