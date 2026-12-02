@@ -9,7 +9,11 @@
 
 {{- define "appyter.image" -}}
 {{- $repository := .Values.image.repository | default (printf "maayanlab/appyter-%s" (include "appyter.name" . | lower)) -}}
-{{- printf "%s:%s" $repository (required "image.tag is required (the appyter's version)" .Values.image.tag | toString) -}}
+{{- $image := printf "%s:%s" $repository (required "image.tag is required (the appyter's version)" .Values.image.tag | toString) -}}
+{{- if .Values.image.digest -}}
+{{- $image = printf "%s@%s" $image .Values.image.digest -}}
+{{- end -}}
+{{- $image -}}
 {{- end -}}
 
 {{- define "appyter.prefix" -}}

@@ -7,6 +7,9 @@ image:
   repository: ""
   # the appyter image tag (its version), required
   tag: ""
+  # the image's digest (sha256:...), when set the image is referenced by it (<repository>:<tag>@<digest>): a rebuilt
+  #  image with the same tag is then pulled & rolled out (deploy/appyters.sh sets it to the pushed image's digest)
+  digest: ""
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 

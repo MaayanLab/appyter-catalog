@@ -88,10 +88,25 @@ cmd_push() {
   docker push "$(appyter_repository "${dir}"):latest"
 }
 
+# the registry digest of an appyter's pushed image (from the local image, or the registry), empty if unknown
+appyter_digest() {
+  local image digest
+  image="$(appyter_image "$1")"
+  digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "${image}" 2>/dev/null \
+    | grep -E "(^|/)$(appyter_repository "$1")@" | head -n1 | cut -d@ -f2 || true)"
+  if [ -z "${digest}" ]; then
+    digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${image}" 2>/dev/null || true)"
+  fi
+  echo "${digest}"
+}
+
 cmd_deploy() {
-  local dir name values=()
+  local dir name digest values=()
   dir="$(appyter_dir "$1")"
   name="$(appyter_name "${dir}")"
+  # deployed by digest so that a rebuilt image (with the same version tag) is rolled out
+  digest="$(appyter_digest "${dir}")"
+  [ -n "${digest}" ] || echo "warning: the digest of $(appyter_image "${dir}") is unknown, a rebuilt image with the same tag won't be rolled out" >&2
   require_values "${APPYTER_VALUES}" deploy/values/appyter.example.yaml
   values+=(-f "${APPYTER_VALUES}")
   [ -f "deploy/values/appyters/${name}.yaml" ] && values+=(-f "deploy/values/appyters/${name}.yaml")
@@ -101,6 +116,7 @@ cmd_deploy() {
     --set name="${name}" \
     --set image.repository="$(appyter_repository "${dir}")" \
     --set-string image.tag="$(appyter_version "${dir}")" \
+    --set-string image.digest="${digest}" \
     --wait --timeout 15m \
     "${HELM_ARGS[@]}" "${@:2}"
 }
