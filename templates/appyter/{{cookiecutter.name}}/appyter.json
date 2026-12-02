@@ -1,0 +1,26 @@
+{
+  "$schema": "https://raw.githubusercontent.com/MaayanLab/appyter-catalog/main/schema/appyter-validator.json",
+  "name": "{{ cookiecutter.name }}",
+  "title": "{{ cookiecutter.title }}",
+  "version": "0.0.1",
+  "description": "{{ cookiecutter.description }}",
+  "authors": [
+    {
+      "name": "{{ cookiecutter.author_name }}",
+      "email": "{{ cookiecutter.author_email }}"
+    }
+  ],
+  "url": "https://github.com/MaayanLab/appyter-catalog",
+  "tags": [],
+  "license": "{{ cookiecutter.license }}",
+  "public": true,
+  "appyter": {
+    "file": "{{ cookiecutter.name }}.ipynb",
+    "profile": "biojupies",
+    "extras": [
+      "toc",
+      "hide-code",
+      "toggle-code"
+    ]
+  }
+}
