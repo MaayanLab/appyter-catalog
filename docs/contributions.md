@@ -4,11 +4,11 @@
 Anyone who wants to! Please create a pull request to add new content.
 
 ## Quick Start
-1. Install [uv](https://docs.astral.sh/uv/) (or `pip install cookiecutter` and drop the `uvx` below).
-2. Create an initial appyter in the `appyters` directory from the catalog's appyter template ([templates/appyter](../templates/appyter))
+1. Install [uv](https://docs.astral.sh/uv/) (or `pip install` the appyter cli below and drop the `uvx --from ...`).
+2. Create an initial appyter in the `appyters` directory using `appyter init` (optionally from an existing notebook: `appyter init my_notebook.ipynb`)
   ```bash
-  # from a clone of this repository; set r_version (e.g. 4.6) if your appyter uses R
-  uvx cookiecutter templates/appyter -o appyters
+  cd appyters
+  uvx --from 'appyter[appyter_init] @ git+https://github.com/MaayanLab/appyter@a35ec2ca067f4d5be160d89f4549b29e59a3f114' appyter init
   # repond to prompts
   ```
 3. Review and update all generated files in the directory.
@@ -16,8 +16,8 @@ Anyone who wants to! Please create a pull request to add new content.
   - `README.md`: is used on the appyter landing page of the catalog, rather than setup instructions it should have a longer, more elaborate, description of your appyter for potential users of it.
   - `appyter.json`: has basic metadata about your appyter used for filtering and searching it in the catalog. You should update it with pertinent tags (preferrably, overlapping tags to those seen on the current catalog), and you should also add an image.
     - image: An image for your appyter should be located in a directory `static` under your appyter directory, it should be `png` and precisely `1280x720px`. The filename should be used for the `appyter.json` `image` key.
-  - `requirements.txt`: has the python packages one needs to install to use all features of the appyter, including `appyter[production]`
-  - `Dockerfile`: builds a standalone image of your appyter, the catalog adds its integration on top of it. Additional system packages go in the `apt-get install` list, R packages in `setup.R`, and any other slow steps above the appyter library install: it's installed last, so updating the appyter library only rebuilds the image from there.
+  - `requirements.txt`: has the python packages one needs to install to use all features of the appyter, including `appyter[production]`, pinned like the other appyters in the catalog (e.g. [appyters/example/requirements.txt](../appyters/example/requirements.txt))
+  - `Dockerfile`: builds a standalone image of your appyter, the catalog adds its integration on top of it. Additional system packages go in the `apt-get install` list, and any other slow steps above the appyter library install: it's installed last, so updating the appyter library only rebuilds the image from there. If your appyter uses R, add a `setup.R` installing its R packages and regenerate the Dockerfile so it includes R with `appyter dockerize -o Dockerfile` from your appyter's directory (the same goes for system packages listed in a `deps.txt`).
 4. Validate your appyter. Note that this is run when you make a Pull Request as well.
   ```bash
   # install dependencies to run the tests
