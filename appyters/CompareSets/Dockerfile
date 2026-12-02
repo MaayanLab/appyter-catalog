@@ -4,6 +4,12 @@ ARG UV_PYTHON_VERSION=3.13
 
 FROM ghcr.io/astral-sh/uv:latest AS uv
 
+# requirements.txt without the appyter library, which is installed last (see below): this stays identical
+#  across appyter library updates so they don't reinstall every other dependency
+FROM ubuntu:${UBUNTU_VERSION} AS requirements
+COPY requirements.txt /
+RUN grep -v '^appyter' /requirements.txt > /base-requirements.txt
+
 FROM ubuntu:${UBUNTU_VERSION} AS base
 ARG DEBIAN_FRONTEND=noninteractive
 ENV LANG=C.UTF-8 \
@@ -46,8 +52,8 @@ USER ubuntu
 WORKDIR /home/ubuntu/app
 
 # Python dependencies
-COPY --chown=ubuntu:ubuntu requirements.txt ./
-RUN uv pip install --no-cache -r requirements.txt && rm requirements.txt
+COPY --from=requirements --chown=ubuntu:ubuntu /base-requirements.txt ./
+RUN uv pip install --no-cache -r base-requirements.txt && rm base-requirements.txt
 # upsetplot 0.9.0 (its latest release, unmaintained since 2023) is incompatible with pandas 3 and numpy>=2.5:
 #  - it fills in missing matrix styles with chained inplace fillna calls, which pandas 3 (copy-on-write)
 #    silently ignores, leaving NaN colors; rewrite them as assignments
@@ -61,6 +67,10 @@ fixed, n = re.subn(r'abs\(np\.diff\(ax\.get_([xy])lim\(\)\)\)(?!\[)', r'abs(np.d
 assert n in (0, 3), f"unexpected upsetplot source ({n} replacements)"
 open(m.__file__, 'w').write(fixed)
 PY
+
+# The appyter library, installed last so that updating it only rebuilds from here
+COPY --chown=ubuntu:ubuntu requirements.txt ./
+RUN uv pip install --no-cache -r requirements.txt && rm requirements.txt
 
 COPY --chown=ubuntu:ubuntu . .
 
