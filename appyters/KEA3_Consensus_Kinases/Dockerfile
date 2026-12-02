@@ -8,7 +8,7 @@ FROM ghcr.io/astral-sh/uv:latest AS uv
 #  across appyter library updates so they don't reinstall every other dependency
 FROM ubuntu:${UBUNTU_VERSION} AS requirements
 COPY requirements.txt /
-RUN grep -v '^appyter' /requirements.txt > /base-requirements.txt
+RUN { grep -v '^appyter' /requirements.txt || true; } > /base-requirements.txt
 
 FROM ubuntu:${UBUNTU_VERSION} AS base
 ARG DEBIAN_FRONTEND=noninteractive
