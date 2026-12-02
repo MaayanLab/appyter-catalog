@@ -4,12 +4,6 @@ ARG UV_PYTHON_VERSION=3.13
 
 FROM ghcr.io/astral-sh/uv:latest AS uv
 
-# requirements.txt without the appyter library, which is installed last (see below): this stays identical
-#  across appyter library updates so they don't reinstall every other dependency
-FROM ubuntu:${UBUNTU_VERSION} AS requirements
-COPY requirements.txt /
-RUN { grep -v '^appyter' /requirements.txt || true; } > /base-requirements.txt
-
 FROM ubuntu:${UBUNTU_VERSION} AS base
 ARG DEBIAN_FRONTEND=noninteractive
 ENV LANG=C.UTF-8 \
@@ -53,12 +47,13 @@ USER ubuntu
 WORKDIR /home/ubuntu/app
 
 # Python dependencies
-COPY --from=requirements --chown=ubuntu:ubuntu /base-requirements.txt ./
-RUN uv pip install --no-cache -r base-requirements.txt && rm base-requirements.txt
-
-# The appyter library, installed last so that updating it only rebuilds from here
 COPY --chown=ubuntu:ubuntu requirements.txt ./
 RUN uv pip install --no-cache -r requirements.txt && rm requirements.txt
+
+# The appyter library version, installed last so that updating it (only this line) only rebuilds from here;
+#  requirements.txt requires the appyter library as well so that the dependencies above are resolved with it
+ARG APPYTER_VERSION="appyter[production] @ git+https://github.com/MaayanLab/appyter@d784b766cf865dbef654fd7c3c8d6a0d8f8d3d7e"
+RUN uv pip install --no-cache "${APPYTER_VERSION}"
 
 COPY --chown=ubuntu:ubuntu . .
 
