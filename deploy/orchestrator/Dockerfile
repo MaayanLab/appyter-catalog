@@ -4,7 +4,7 @@ FROM python:3.13-slim
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git \
   && rm -rf /var/lib/apt/lists/*
-ARG APPYTER_VERSION="appyter[production] @ git+https://github.com/MaayanLab/appyter@17d944b9682042d97399f922fe5c82ede108e588"
+ARG APPYTER_VERSION="appyter[production] @ git+https://github.com/MaayanLab/appyter@d784b766cf865dbef654fd7c3c8d6a0d8f8d3d7e"
 RUN pip install --no-cache-dir "${APPYTER_VERSION}"
 USER 65534:65534
 ENV HOME=/tmp \

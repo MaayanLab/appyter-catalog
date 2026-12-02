@@ -1,4 +1,4 @@
-appyter[production] @ git+https://github.com/MaayanLab/appyter@17d944b9682042d97399f922fe5c82ede108e588
+appyter[production] @ git+https://github.com/MaayanLab/appyter@d784b766cf865dbef654fd7c3c8d6a0d8f8d3d7e
 requests
 pandas
 numpy
