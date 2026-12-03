@@ -104,11 +104,11 @@ def Enrichr_API(enrichr_gene_list, description):
         'description': (None, description)
     }
 
-    for _attempt in range(6):
+    for _attempt in range(60):
         response = requests.post(ENRICHR_URL, files=payload)
         if response.status_code != 429: break
-        # Enrichr rate limits bursts of requests
-        __import__('time').sleep(2 ** _attempt)
+        # Enrichr rate limits bursts of requests: wait as long as it asks to (Retry-After, in seconds)
+        __import__('time').sleep((int(response.headers['Retry-After']) if response.headers.get('Retry-After', '').isdigit() else 2 ** min(_attempt, 5)) + __import__('random').random())
     if not response.ok:
         return('Error')
     else:
