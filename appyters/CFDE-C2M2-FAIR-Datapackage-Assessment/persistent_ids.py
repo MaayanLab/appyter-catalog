@@ -21,7 +21,7 @@ with fsspec.open('https://registry.api.identifiers.org/resolutionApi/getResolver
 acceptable_prefixes.update(identifiers_org.prefix)
 
 # N2T
-with fsspec.open('https://n2t.net/e/n2t_full_prefixes.yaml') as fr:
+with fsspec.open('https://s3.k8s.maayanlab.cloud/appyters/CFDE-C2M2-FAIR-Datapackage-Assessment/n2t_full_prefixes.yaml') as fr:
   n2t = pd.DataFrame.from_dict(yaml.safe_load(fr), orient='index')
 
 acceptable_schemes.update(n2t[n2t.type=='scheme'].index)
