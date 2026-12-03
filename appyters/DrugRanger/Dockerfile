@@ -64,7 +64,7 @@ PY
 
 # The appyter library version, installed last so that updating it (only this line) only rebuilds from here;
 #  requirements.txt requires the appyter library as well so that the dependencies above are resolved with it
-ARG APPYTER_VERSION="appyter[production] @ git+https://github.com/MaayanLab/appyter@08636b647137c16f224d444b1ab70bf7a9dd9ec5"
+ARG APPYTER_VERSION="appyter[production] @ git+https://github.com/MaayanLab/appyter@79091577369580f5916221ead787ad2c23b7fb87"
 RUN uv pip install --no-cache "${APPYTER_VERSION}"
 
 COPY --chown=ubuntu:ubuntu . .
