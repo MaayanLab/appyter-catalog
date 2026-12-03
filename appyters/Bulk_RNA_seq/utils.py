@@ -578,11 +578,11 @@ def submit_enrichr_geneset(geneset, label=''):
         'list': (None, genes_str),
         'description': (None, label)
     }
-    for _attempt in range(6):
+    for _attempt in range(60):
         response = requests.post(ENRICHR_URL, files=payload)
         if response.status_code != 429: break
-        # Enrichr rate limits bursts of requests
-        __import__('time').sleep(2 ** _attempt)
+        # Enrichr rate limits bursts of requests: wait as long as it asks to (Retry-After, in seconds)
+        __import__('time').sleep((int(response.headers['Retry-After']) if response.headers.get('Retry-After', '').isdigit() else 2 ** min(_attempt, 5)) + __import__('random').random())
     if not response.ok:
         raise Exception('Error analyzing gene list')
     time.sleep(0.5)
@@ -596,14 +596,14 @@ def get_enrichr_results(user_list_id, gene_set_libraries, overlappingGenes=True,
     query_string = '?userListId=%s&backgroundType=%s'
     results = []
     for gene_set_library, label in gene_set_libraries.items():
-        for _attempt in range(6):
+        for _attempt in range(60):
             response = requests.get(
                         ENRICHR_URL +
                            query_string % (user_list_id, gene_set_library)
                     )
             if response.status_code != 429: break
-            # Enrichr rate limits bursts of requests
-            __import__('time').sleep(2 ** _attempt)
+            # Enrichr rate limits bursts of requests: wait as long as it asks to (Retry-After, in seconds)
+            __import__('time').sleep((int(response.headers['Retry-After']) if response.headers.get('Retry-After', '').isdigit() else 2 ** min(_attempt, 5)) + __import__('random').random())
         if not response.ok:
             raise Exception('Error fetching enrichment results')
 
