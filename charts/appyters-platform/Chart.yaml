@@ -3,4 +3,4 @@ name: appyters-platform
 description: The appyters catalog (UI, appyters-registry, postgres/postgrest, optional s3), appyters are deployed separately (see the appyter chart) and discovered at runtime
 type: application
 version: 0.1.0
-appVersion: "0.3.8"
+appVersion: "0.3.10"
