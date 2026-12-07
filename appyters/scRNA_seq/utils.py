@@ -1348,15 +1348,31 @@ def trajectory_inference(adata, trajectory_method, figure_counter=0):
     figure_counter = display_object(figure_counter, "Trajectory inference result using {}. Each point represents an RNA-seq sample. Sample colors are based on pseudotime.".format(trajectory_method), istable=False)
     return adata, figure_counter
 
+def gene_expression(dataset, gene):
+    ''' A gene's expression in each cell, from the raw data if normalization filtered it out (e.g. Zheng17)
+    '''
+    for adata in (dataset, dataset.raw):
+        if adata is None:
+            continue
+        mask = np.asarray(adata.var_names.str.upper() == gene.upper())
+        if mask.any():
+            x = adata[:, mask].X
+            x = x.toarray() if scipy.sparse.issparse(x) else np.asarray(x)
+            return pd.Series(x[:, 0], index=dataset.obs_names)
+    return None
+
 def run_palantir(dataset):
     sc.external.tl.phenograph(dataset, clustering_algo="leiden", k=30)
     sc.external.tl.palantir(dataset)
     umap = pd.DataFrame(dataset.obsm['X_umap'], index=dataset.obs_names, columns=['x', 'y'])
     
     # early cell is set based on CD34 expression
-    df = dataset.to_df()
-    df.columns = df.columns.map(str.upper)
-    start_cell = df['CD34'].sort_values(ascending=False).index[0]
+    cd34 = gene_expression(dataset, 'CD34')
+    if cd34 is None:
+        print("CD34 isn't in the dataset, the first cell is used as the early cell")
+        start_cell = dataset.obs_names[0]
+    else:
+        start_cell = cd34.sort_values(ascending=False).index[0]
     pr_res = sc.external.tl.palantir_results(
         dataset,
         early_cell=start_cell,
