@@ -10,6 +10,7 @@ from collections import defaultdict
 
 # Visualization
 import scipy.stats as ss
+import scipy.sparse
 import plotly
 from plotly import tools
 import plotly.express as px
@@ -239,9 +240,12 @@ def normalize(adata, normalization_method, log_normalization):
             sc.pp.log1p(tmp_adata)
         sc.pp.scale(tmp_adata, max_value=10)
     elif normalization_method == "Zheng17":
-        sc.pp.recipe_zheng17(adata_merged, log=log_normalization, plot=False)
+        sc.pp.recipe_zheng17(tmp_adata, log=log_normalization, plot=False)
     elif normalization_method == "Weinreb17":
-        sc.pp.recipe_weinreb17(adata_merged, log=log_normalization)
+        # the recipe doesn't support sparse matrices
+        if scipy.sparse.issparse(tmp_adata.X):
+            tmp_adata.X = tmp_adata.X.toarray()
+        sc.pp.recipe_weinreb17(tmp_adata, log=log_normalization)
     return tmp_adata
     
 
