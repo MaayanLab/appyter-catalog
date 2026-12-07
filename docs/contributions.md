@@ -8,7 +8,7 @@ Anyone who wants to! Please create a pull request to add new content.
 2. Create an initial appyter in the `appyters` directory using `appyter init` (optionally from an existing notebook: `appyter init my_notebook.ipynb`)
   ```bash
   cd appyters
-  uvx --from 'appyter[appyter_init] @ git+https://github.com/MaayanLab/appyter@dafbe8602cb808c46ad7e0dd54ee230e13446780' appyter init
+  uvx --from 'appyter[appyter_init] @ git+https://github.com/MaayanLab/appyter@5e870203f78fd6f06c4e6e88b3eaa1360ad5c799' appyter init
   # repond to prompts
   ```
 3. Review and update all generated files in the directory.
