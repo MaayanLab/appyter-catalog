@@ -54,7 +54,7 @@ RUN CMAKE_POLICY_VERSION_MINIMUM=3.5 uv pip install --no-cache -r requirements.t
 
 # The appyter library version, installed last so that updating it (only this line) only rebuilds from here;
 #  requirements.txt requires the appyter library as well so that the dependencies above are resolved with it
-ARG APPYTER_VERSION="appyter[production] @ git+https://github.com/MaayanLab/appyter@5e870203f78fd6f06c4e6e88b3eaa1360ad5c799"
+ARG APPYTER_VERSION="appyter[production] @ git+https://github.com/MaayanLab/appyter@5c9788599c7a1ef3efb547210686fcf696413cac"
 RUN uv pip install --no-cache "${APPYTER_VERSION}"
 
 COPY --chown=ubuntu:ubuntu . .

@@ -1,4 +1,4 @@
-appyter @ git+https://github.com/MaayanLab/appyter@5e870203f78fd6f06c4e6e88b3eaa1360ad5c799
+appyter @ git+https://github.com/MaayanLab/appyter@5c9788599c7a1ef3efb547210686fcf696413cac
 click
 fsspec
 jsonschema
